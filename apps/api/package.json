@@ -33,6 +33,7 @@
     "@campaignos/mcp-bus": "workspace:*",
     "@campaignos/db": "workspace:*",
     "@campaignos/rag": "workspace:*",
+    "@nestjs/throttler": "^6.2.0",
     "zod": "^3.24.0"
   },
   "devDependencies": {

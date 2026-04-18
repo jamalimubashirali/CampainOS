@@ -251,7 +251,10 @@ export class MemoryOrchestrator {
     }
 
     const textToDistill = episodicData
-      .map((row) => `Date: ${row.created_at}\nContent: ${row.content}\n`)
+      .map(
+        (row: { created_at: string; content: string }) =>
+          `Date: ${row.created_at}\nContent: ${row.content}\n`,
+      )
       .join("\n\n");
 
     try {
