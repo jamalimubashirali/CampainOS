@@ -1,0 +1,50 @@
+{
+  "name": "@campaignos/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/main.js",
+    "start:prod": "node dist/main.js",
+    "lint": "eslint \"{src,test}/**/*.ts\"",
+    "test": "jest",
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/swagger": "^11.0.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.8.0",
+    "class-validator": "^0.14.0",
+    "class-transformer": "^0.5.0",
+    "pino": "^9.6.0",
+    "nestjs-pino": "^4.2.0",
+    "pino-http": "^10.4.0",
+    "@supabase/supabase-js": "^2.49.0",
+    "@campaignos/shared": "workspace:*",
+    "@campaignos/agents": "workspace:*",
+    "@campaignos/memory": "workspace:*",
+    "@campaignos/llm-router": "workspace:*",
+    "@campaignos/mcp-bus": "workspace:*",
+    "@campaignos/db": "workspace:*",
+    "@campaignos/rag": "workspace:*",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
+    "@nestjs/testing": "^11.0.0",
+    "@types/express": "^5.0.0",
+    "typescript": "^5.8.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.0",
+    "@types/jest": "^29.5.0",
+    "rimraf": "^6.0.0",
+    "pino-pretty": "^13.0.0"
+  }
+}

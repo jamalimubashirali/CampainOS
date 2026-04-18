@@ -1,0 +1,203 @@
+/* =========================================
+   CampaignOS — Design System Tokens
+   Intelligence-Led Campaign Operations
+   Dark-luxury war room aesthetic
+   ========================================= */
+
+@import "tailwindcss";
+
+/* ── Color Tokens ──────────────────────────────────────────────────── */
+@theme {
+  --color-ink: #1a1040;
+  --color-ink-deep: #0f0a26;
+  --color-ink-surface: #221952;
+  --color-voltage: #6b4eff;
+  --color-voltage-hover: #7d63ff;
+  --color-voltage-muted: #6b4eff33;
+  --color-gold: #c9a96e;
+  --color-gold-muted: #c9a96e33;
+  --color-signal: #00b87a;
+  --color-signal-muted: #00b87a33;
+  --color-platinum: #f8f7ff;
+  --color-lavender: #edeaff;
+  --color-muted: #6b6880;
+  --color-muted-text: #9490a8;
+  --color-alert: #d93025;
+  --color-alert-muted: #d9302533;
+  --color-amber: #b06000;
+  --color-amber-muted: #b0600033;
+
+  /* Typography scale */
+  --font-sans: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", "Georgia", serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  /* Spacing & radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+}
+
+/* ── Base Layer ────────────────────────────────────────────────────── */
+@layer base {
+  * {
+    border-color: theme(colors.voltage / 0.1);
+  }
+
+  body {
+    background-color: var(--color-ink-deep);
+    color: var(--color-platinum);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.6;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Scrollbar — war room dark */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-ink-deep);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-voltage-muted);
+    border-radius: var(--radius-full);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-voltage);
+  }
+
+  /* Selection */
+  ::selection {
+    background-color: var(--color-voltage);
+    color: white;
+  }
+
+  /* Headings */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  /* Code */
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  /* Tabular numbers for data */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+}
+
+/* ── Component Tokens ──────────────────────────────────────────────── */
+@layer components {
+  /* Card surface */
+  .card-surface {
+    background: linear-gradient(
+      135deg,
+      var(--color-ink-surface) 0%,
+      var(--color-ink) 100%
+    );
+    border: 1px solid theme(colors.voltage / 0.08);
+    border-radius: var(--radius-lg);
+  }
+
+  /* Glass panel — for modals and overlays */
+  .glass-panel {
+    background: color-mix(in srgb, var(--color-ink) 85%, transparent);
+    backdrop-filter: blur(20px) saturate(1.4);
+    border: 1px solid theme(colors.voltage / 0.12);
+    border-radius: var(--radius-lg);
+  }
+
+  /* Status indicators */
+  .status-live {
+    color: var(--color-signal);
+  }
+  .status-running {
+    color: var(--color-voltage);
+  }
+  .status-failed {
+    color: var(--color-alert);
+  }
+  .status-warning {
+    color: var(--color-amber);
+  }
+  .status-pending {
+    color: var(--color-muted);
+  }
+  .status-completed {
+    color: var(--color-signal);
+  }
+
+  /* Voltage pulse animation — for running states */
+  .pulse-voltage {
+    animation: voltage-pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes voltage-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  /* Glow border — premium emphasis */
+  .glow-voltage {
+    box-shadow:
+      0 0 0 1px var(--color-voltage-muted),
+      0 0 20px -4px var(--color-voltage-muted);
+  }
+
+  .glow-gold {
+    box-shadow:
+      0 0 0 1px var(--color-gold-muted),
+      0 0 20px -4px var(--color-gold-muted);
+  }
+}
+
+/* ── Utility Additions ─────────────────────────────────────────────── */
+@layer utilities {
+  .text-gradient-voltage {
+    background: linear-gradient(
+      135deg,
+      var(--color-voltage),
+      var(--color-lavender)
+    );
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .text-gradient-gold {
+    background: linear-gradient(135deg, var(--color-gold), #e8d5a8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .bg-grid-pattern {
+    background-image:
+      linear-gradient(theme(colors.voltage / 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, theme(colors.voltage / 0.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}

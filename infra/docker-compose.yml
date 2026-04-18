@@ -1,0 +1,48 @@
+version: "3.9"
+
+services:
+  # ── PostgreSQL (Supabase uses this, but for local dev) ──────────────
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - "54322:5432"
+    environment:
+      POSTGRES_DB: campaignos
+      POSTGRES_USER: campaignos
+      POSTGRES_PASSWORD: campaignos_dev
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campaignos"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis (SSE pub/sub, caching, rate limiting) ─────────────────────
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── LiteLLM Proxy (multi-model routing) ─────────────────────────────
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    ports:
+      - "4000:4000"
+    environment:
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-dev-master-key}
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml
+    command: --config /app/config.yaml --detailed_debug
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
