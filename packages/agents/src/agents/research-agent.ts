@@ -15,7 +15,7 @@ import type {
 
 export class ResearchAgent extends BaseAgent {
   readonly agentType: AgentType = "research";
-  readonly thinkingBudget = 10_000;
+  readonly thinkingBudget = 4_000;
   readonly modelTier: ModelTier = "standard";
 
   protected buildSystemPrompt(

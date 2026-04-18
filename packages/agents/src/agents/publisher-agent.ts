@@ -16,7 +16,7 @@ import type {
 
 export class PublisherAgent extends BaseAgent {
   readonly agentType: AgentType = "publisher";
-  readonly thinkingBudget = 4_000;
+  readonly thinkingBudget = 2_000;
   readonly modelTier: ModelTier = "fast";
 
   // Holds the current campaign state so buildStatePatch can access it

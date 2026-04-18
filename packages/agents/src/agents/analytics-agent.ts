@@ -15,7 +15,7 @@ import type {
 
 export class AnalyticsAgent extends BaseAgent {
   readonly agentType: AgentType = "analytics";
-  readonly thinkingBudget = 6_000;
+  readonly thinkingBudget = 4_000;
   readonly modelTier: ModelTier = "fast";
 
   protected buildSystemPrompt(

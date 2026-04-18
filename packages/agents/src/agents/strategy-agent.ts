@@ -9,6 +9,7 @@
 import type { AgentType } from "@campaignos/shared";
 import type { LLMResponse } from "@campaignos/llm-router";
 import type { ModelTier } from "@campaignos/llm-router";
+import type { MemoryLayer } from "@campaignos/memory";
 import { BaseAgent, type AgentEvaluation } from "../base-agent";
 import type {
   CampaignStateType,
@@ -18,8 +19,16 @@ import type {
 
 export class StrategyAgent extends BaseAgent {
   readonly agentType: AgentType = "strategy";
-  readonly thinkingBudget = 10_000;
+  readonly thinkingBudget = 8_000;
   readonly modelTier: ModelTier = "standard";
+
+  protected get memoryLayersToRead(): (keyof RetrievedMemory)[] {
+    return ["semantic", "procedural", "brand"];
+  }
+
+  protected get memoryLayersToWrite(): MemoryLayer[] {
+    return ["semantic", "episodic"];
+  }
 
   protected buildSystemPrompt(
     state: CampaignStateType,
@@ -111,18 +120,16 @@ Return your strategy as a single JSON object. Do NOT include markdown formatting
     }
   }
 
-  protected async selfEvaluate(
+  protected async structuralValidation(
     result: LLMResponse,
     state: CampaignStateType,
-  ): Promise<AgentEvaluation> {
+  ): Promise<AgentEvaluation | null> {
     const issues: string[] = [];
     let score = 1.0;
 
-    // Check if response is valid JSON
     try {
       const parsed = JSON.parse(result.content) as StrategyOutput;
 
-      // Validate channel mix sums to 100
       const channelSum = parsed.channelMix.reduce(
         (sum, c) => sum + c.percentage,
         0,
@@ -132,7 +139,6 @@ Return your strategy as a single JSON object. Do NOT include markdown formatting
         score -= 0.2;
       }
 
-      // Validate budget allocation if budget specified
       if (state.brief.budget && parsed.budgetSplit.length > 0) {
         const budgetSum = parsed.budgetSplit.reduce(
           (sum, b) => sum + b.amount,
@@ -146,19 +152,16 @@ Return your strategy as a single JSON object. Do NOT include markdown formatting
         }
       }
 
-      // Must have at least 2 audience segments
       if (parsed.audienceSegments.length < 2) {
         issues.push("Need at least 2 audience segments");
         score -= 0.1;
       }
 
-      // Must have at least 3 KPIs
       if (parsed.kpis.length < 3) {
         issues.push("Need at least 3 KPIs");
         score -= 0.1;
       }
 
-      // Content calendar should have entries
       if (parsed.contentCalendar.length < 5) {
         issues.push("Content calendar needs more entries (at least 5)");
         score -= 0.1;
@@ -171,6 +174,9 @@ Return your strategy as a single JSON object. Do NOT include markdown formatting
     return {
       score: Math.max(0, score),
       passed: score >= 0.7,
+      taskCompletion: score,
+      brandAlignment: 0.8,
+      consistency: 0.8,
       issues,
     };
   }

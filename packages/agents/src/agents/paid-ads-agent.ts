@@ -11,7 +11,7 @@ import type { CampaignStateType, RetrievedMemory, AdsOutput } from "../state";
 
 export class PaidAdsAgent extends BaseAgent {
   readonly agentType: AgentType = "paid_ads";
-  readonly thinkingBudget = 8_000;
+  readonly thinkingBudget = 6_000;
   readonly modelTier: ModelTier = "standard";
 
   protected buildSystemPrompt(

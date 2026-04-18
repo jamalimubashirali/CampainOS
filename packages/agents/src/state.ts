@@ -86,6 +86,48 @@ export interface AnalyticsOutput {
   abTestDesign: Array<{ name: string; variants: string[]; metric: string }>;
 }
 
+export interface PublisherOutput {
+  publishedItems: Array<{ channel: string; postId: string; url?: string }>;
+  scheduledItems: Array<{ channel: string; scheduledAt: string }>;
+  summary: string;
+}
+
+export interface ReportingOutput {
+  executiveSummary: string;
+  metrics: Record<string, number>;
+  insights: string[];
+  recommendations: string[];
+}
+
+export interface LocalizationOutput {
+  locale: string;
+  translatedCopy: Record<string, string>;
+  culturalNotes: string[];
+  brandConsistencyScore: number;
+}
+
+export interface MemoryConsolidationOutput {
+  distilledInsights: string[];
+  prunedEntries: number;
+  updatedLayers: string[];
+}
+
+// ── Inter-Agent Communication ───────────────────────────────────────
+export interface ConsultationRequest {
+  from: AgentType;
+  to: AgentType;
+  query: string;
+  response?: string;
+  status: "pending" | "resolved";
+}
+
+export interface AgentEscalation {
+  agent: AgentType;
+  reason: string;
+  confidence: number;
+  status: "pending" | "resolved";
+}
+
 // ── Memory Context ───────────────────────────────────────────────────
 export interface RetrievedMemory {
   episodic: Array<{ content: string; score: number }>;
@@ -137,6 +179,10 @@ export interface CampaignStateType {
   emailOutput: EmailOutput | null;
   adsOutput: AdsOutput | null;
   analyticsOutput: AnalyticsOutput | null;
+  publisherOutput: PublisherOutput | null;
+  reportingOutput: ReportingOutput | null;
+  localizationOutput: LocalizationOutput | null;
+  memoryConsolidationOutput: MemoryConsolidationOutput | null;
 
   // Execution control
   currentAgent: AgentType;
@@ -146,6 +192,10 @@ export interface CampaignStateType {
 
   // Memory context
   retrievedMemory: RetrievedMemory;
+
+  // Inter-agent communication
+  consultationRequests: ConsultationRequest[];
+  escalations: AgentEscalation[];
 
   // Human-in-the-loop
   requiresHumanApproval: boolean;
@@ -158,6 +208,10 @@ export interface CampaignStateType {
   // Errors
   errors: AgentError[];
   retryCount: Partial<Record<AgentType, number>>;
+
+  // Tokens & Budget
+  totalTokensUsed: number;
+  tokenBudget: number;
 
   // Final output
   publishedAssets: PublishedAsset[];
@@ -183,6 +237,10 @@ export function createInitialState(
     emailOutput: null,
     adsOutput: null,
     analyticsOutput: null,
+    publisherOutput: null,
+    reportingOutput: null,
+    localizationOutput: null,
+    memoryConsolidationOutput: null,
     currentAgent: "strategy",
     agentQueue: [
       "research",
@@ -192,17 +250,24 @@ export function createInitialState(
       "email",
       "paid_ads",
       "analytics",
+      "publisher",
+      "reporting",
+      "memory",
       "quality_judge",
     ],
     completedAgents: [],
     failedAgents: [],
     retrievedMemory: { episodic: [], semantic: [], procedural: [], brand: [] },
+    consultationRequests: [],
+    escalations: [],
     requiresHumanApproval: false,
     humanApprovalCheckpoint: null,
     humanApprovalResponse: null,
     progressEvents: [],
     errors: [],
     retryCount: {},
+    totalTokensUsed: 0,
+    tokenBudget: 500_000, // Defaut Campaign Budget
     publishedAssets: [],
     campaignStatus: "briefing",
   };

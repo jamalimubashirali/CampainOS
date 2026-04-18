@@ -11,7 +11,7 @@ import type { CampaignStateType, RetrievedMemory, EmailOutput } from "../state";
 
 export class EmailAgent extends BaseAgent {
   readonly agentType: AgentType = "email";
-  readonly thinkingBudget = 6_000;
+  readonly thinkingBudget = 4_000;
   readonly modelTier: ModelTier = "standard";
 
   protected buildSystemPrompt(

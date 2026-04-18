@@ -44,6 +44,7 @@ export const AGENT_TYPES = [
   "memory",
   "reporting",
   "quality_judge",
+  "localization",
 ] as const;
 export type AgentType = (typeof AGENT_TYPES)[number];
 
@@ -84,6 +85,8 @@ export const PROGRESS_EVENT_TYPES = [
   "AGENT_TOOL_CALL",
   "AGENT_COMPLETED",
   "AGENT_FAILED",
+  "AGENT_CONSULTATION",
+  "AGENT_ESCALATION",
   "CAMPAIGN_COMPLETE",
 ] as const;
 export type ProgressEventType = (typeof PROGRESS_EVENT_TYPES)[number];
@@ -107,3 +110,64 @@ export type Role = (typeof ROLES)[number];
 // ── Memory Scopes ─────────────────────────────────────────────────────────
 export const MEMORY_SCOPES = ["client", "agency", "platform"] as const;
 export type MemoryScope = (typeof MEMORY_SCOPES)[number];
+
+// ── Error Hierarchy ───────────────────────────────────────────────────────
+/**
+ * Transient errors — network timeouts, rate limits, 503s.
+ * ALWAYS retry with exponential backoff (max 3 attempts).
+ */
+export class TransientError extends Error {
+  readonly retryable = true;
+  constructor(
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message);
+    this.name = "TransientError";
+  }
+}
+
+/**
+ * Business logic errors — invalid campaign brief, missing required brand asset.
+ * Action: Pause campaign and notify the user. Do NOT retry automatically.
+ */
+export class BusinessLogicError extends Error {
+  readonly retryable = false;
+  constructor(
+    message: string,
+    public readonly userMessage?: string,
+  ) {
+    super(message);
+    this.name = "BusinessLogicError";
+  }
+}
+
+/**
+ * Data errors — malformed webhook payload, unexpected API schema change.
+ * Action: Log fully, skip the offending item, alert engineering.
+ */
+export class DataError extends Error {
+  readonly retryable = false;
+  constructor(
+    message: string,
+    public readonly rawPayload?: unknown,
+  ) {
+    super(message);
+    this.name = "DataError";
+  }
+}
+
+/**
+ * Critical errors — auth token revoked, database unreachable, all LLMs down.
+ * Action: Halt the campaign entirely and queue for manual recovery.
+ */
+export class CriticalError extends Error {
+  readonly retryable = false;
+  constructor(
+    message: string,
+    public readonly recoveryHint?: string,
+  ) {
+    super(message);
+    this.name = "CriticalError";
+  }
+}

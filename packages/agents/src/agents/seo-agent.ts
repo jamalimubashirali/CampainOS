@@ -10,7 +10,7 @@ import type { CampaignStateType, RetrievedMemory, SEOOutput } from "../state";
 
 export class SEOAgent extends BaseAgent {
   readonly agentType: AgentType = "seo";
-  readonly thinkingBudget = 6_000;
+  readonly thinkingBudget = 4_000;
   readonly modelTier: ModelTier = "fast";
 
   protected buildSystemPrompt(

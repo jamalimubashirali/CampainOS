@@ -11,8 +11,11 @@ import type { CampaignStateType, RetrievedMemory, CopyOutput } from "../state";
 
 export class CopywriterAgent extends BaseAgent {
   readonly agentType: AgentType = "copywriter";
-  readonly thinkingBudget = 8_000;
+  readonly thinkingBudget = 6_000;
   readonly modelTier: ModelTier = "standard";
+  protected get memoryLayersToRead(): (keyof RetrievedMemory)[] {
+    return ["brand", "procedural", "episodic"];
+  }
 
   protected buildSystemPrompt(
     state: CampaignStateType,
@@ -95,10 +98,10 @@ Return raw JSON only, no markdown.`,
     }
   }
 
-  protected async selfEvaluate(
+  protected async structuralValidation(
     result: LLMResponse,
     _state: CampaignStateType,
-  ): Promise<AgentEvaluation> {
+  ): Promise<AgentEvaluation | null> {
     const issues: string[] = [];
     let score = 1.0;
 
@@ -132,6 +135,9 @@ Return raw JSON only, no markdown.`,
     return {
       score: Math.max(0, score),
       passed: score >= 0.7,
+      taskCompletion: score,
+      brandAlignment: 0.8,
+      consistency: 0.8,
       issues,
     };
   }

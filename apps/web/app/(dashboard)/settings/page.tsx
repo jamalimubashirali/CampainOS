@@ -1,9 +1,4 @@
-import {
-  Settings as SettingsIcon,
-  CreditCard,
-  Shield,
-  Building2,
-} from "lucide-react";
+import { CreditCard, Shield, Building2 } from "lucide-react";
 
 export default function SettingsPage() {
   return (

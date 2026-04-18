@@ -15,7 +15,7 @@ import type {
 
 export class CreativeDirectorAgent extends BaseAgent {
   readonly agentType: AgentType = "creative_director";
-  readonly thinkingBudget = 8_000;
+  readonly thinkingBudget = 4_000;
   readonly modelTier: ModelTier = "standard";
 
   protected buildSystemPrompt(
