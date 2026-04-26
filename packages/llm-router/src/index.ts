@@ -13,28 +13,28 @@ import { logger } from "@campaignos/shared";
 // ── Model Tiers ───────────────────────────────────────────────────────
 export const MODEL_TIERS = {
   premium: {
-    primary: "anthropic/claude-opus-4",
-    fallback: "anthropic/claude-sonnet-4-5",
+    primary: "google/gemini-2.0-flash-exp:free",
+    fallback: "meta-llama/llama-3.3-70b-instruct:free",
   },
   standard: {
-    primary: "anthropic/claude-sonnet-4-5",
-    fallback: "openai/gpt-4o",
+    primary: "google/gemini-2.0-flash-exp:free",
+    fallback: "meta-llama/llama-3.3-70b-instruct:free",
   },
   fast: {
-    primary: "anthropic/claude-haiku-4-5",
-    fallback: "openai/gpt-4o-mini",
+    primary: "meta-llama/llama-3.3-70b-instruct:free",
+    fallback: "mistralai/mistral-small-3.1-24b-instruct:free",
   },
   fallback1: {
-    primary: "openai/gpt-4o",
-    fallback: "google/gemini-1.5-pro",
+    primary: "mistralai/mistral-small-3.1-24b-instruct:free",
+    fallback: "qwen/qwen3-14b:free",
   },
   fallback2: {
-    primary: "google/gemini-1.5-pro",
-    fallback: "google/gemini-flash-2.0",
+    primary: "qwen/qwen3-14b:free",
+    fallback: "qwen/qwen3-14b:free",
   },
   degraded: {
-    primary: "google/gemini-flash-2.0",
-    fallback: "google/gemini-flash-2.0",
+    primary: "qwen/qwen3-14b:free",
+    fallback: "qwen/qwen3-14b:free",
   },
 } as const;
 
@@ -63,9 +63,16 @@ export class TTFTTimeoutError extends Error {
 
 // ── Config ────────────────────────────────────────────────────────────
 const LITELLM_BASE_URL =
-  process.env.LITELLM_BASE_URL ?? "http://localhost:4000";
+  process.env.LITELLM_BASE_URL ?? "https://openrouter.ai/api";
 const LITELLM_API_KEY =
-  process.env.LITELLM_API_KEY ?? process.env.LITELLM_MASTER_KEY ?? "";
+  process.env.OPENROUTER_API_KEY ??
+  process.env.LITELLM_API_KEY ??
+  process.env.LITELLM_MASTER_KEY ??
+  "";
+
+// Jina AI free embedding endpoint
+const JINA_API_KEY = process.env.JINA_API_KEY ?? "";
+const JINA_BASE_URL = "https://api.jina.ai";
 
 // ── Circuit Breaker ───────────────────────────────────────────────────
 export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
@@ -180,10 +187,11 @@ async function callLiteLLM(
     stream: true, // Force streaming to monitor TTFT
   };
 
-  // Anthropic extended thinking (if model supports it)
-  if (options.thinkingBudget && model.startsWith("anthropic/")) {
-    body.thinking = { type: "enabled", budget_tokens: options.thinkingBudget };
-  }
+  // Extended thinking (only for models that support it)
+  // OpenRouter free models do not support extended thinking — skip
+  // if (options.thinkingBudget && model.startsWith("anthropic/")) {
+  //   body.thinking = { type: "enabled", budget_tokens: options.thinkingBudget };
+  // }
 
   const start = Date.now();
   const abortController = new AbortController();
@@ -406,19 +414,25 @@ interface EmbeddingResponse {
 }
 
 /**
- * Generate an embedding vector via LiteLLM proxy.
+ * Generate an embedding vector.
+ * Uses Jina AI free embedding API (OpenRouter does not support /v1/embeddings).
+ * Falls back to LiteLLM proxy if JINA_API_KEY is not set but LITELLM_BASE_URL
+ * points to a local proxy that supports embeddings.
  */
 export async function generateEmbedding(
   text: string,
-  model: string = "text-embedding-3-small",
+  model: string = "jina-embeddings-v2-base-en",
 ): Promise<number[]> {
-  const response = await fetch(`${LITELLM_BASE_URL}/v1/embeddings`, {
+  // Determine which endpoint to use
+  const useJina = JINA_API_KEY || LITELLM_BASE_URL.includes("openrouter.ai");
+  const baseUrl = useJina ? JINA_BASE_URL : LITELLM_BASE_URL;
+  const apiKey = useJina ? JINA_API_KEY : LITELLM_API_KEY;
+
+  const response = await fetch(`${baseUrl}/v1/embeddings`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(LITELLM_API_KEY
-        ? { Authorization: `Bearer ${LITELLM_API_KEY}` }
-        : {}),
+      ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     },
     body: JSON.stringify({ model, input: text }),
     signal: AbortSignal.timeout(30_000),

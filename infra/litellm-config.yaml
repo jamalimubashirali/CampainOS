@@ -1,47 +1,39 @@
 model_list:
-  # ── Premium Tier ─────────────────────────────────────────────────────
-  - model_name: anthropic/claude-opus-4
-    litellm_params:
-      model: anthropic/claude-opus-4
-      api_key: os.environ/ANTHROPIC_API_KEY
+  # ── OpenRouter Free Models ──────────────────────────────────────────
+  # These route through OpenRouter's free tier via LiteLLM proxy
+  # Only needed if running the local LiteLLM Docker proxy
+  # (by default, CampaignOS now connects directly to OpenRouter)
 
-  - model_name: anthropic/claude-sonnet-4-5
+  - model_name: google/gemini-2.0-flash-exp:free
     litellm_params:
-      model: anthropic/claude-sonnet-4-5
-      api_key: os.environ/ANTHROPIC_API_KEY
+      model: openrouter/google/gemini-2.0-flash-exp:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: https://openrouter.ai/api/v1
 
-  # ── Standard Tier ────────────────────────────────────────────────────
-  - model_name: anthropic/claude-haiku-4-5
+  - model_name: meta-llama/llama-3.3-70b-instruct:free
     litellm_params:
-      model: anthropic/claude-haiku-4-5
-      api_key: os.environ/ANTHROPIC_API_KEY
+      model: openrouter/meta-llama/llama-3.3-70b-instruct:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: https://openrouter.ai/api/v1
 
-  # ── Fallback Tier ────────────────────────────────────────────────────
-  - model_name: openai/gpt-4o
+  - model_name: mistralai/mistral-small-3.1-24b-instruct:free
     litellm_params:
-      model: openai/gpt-4o
-      api_key: os.environ/OPENAI_API_KEY
+      model: openrouter/mistralai/mistral-small-3.1-24b-instruct:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: https://openrouter.ai/api/v1
 
-  - model_name: openai/gpt-4o-mini
+  - model_name: qwen/qwen3-14b:free
     litellm_params:
-      model: openai/gpt-4o-mini
-      api_key: os.environ/OPENAI_API_KEY
+      model: openrouter/qwen/qwen3-14b:free
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: https://openrouter.ai/api/v1
 
-  - model_name: google/gemini-1.5-pro
+  # ── Embedding Model (Jina AI Free Tier) ─────────────────────────────
+  - model_name: jina-embeddings-v2-base-en
     litellm_params:
-      model: gemini/gemini-1.5-pro
-      api_key: os.environ/GOOGLE_API_KEY
-
-  - model_name: google/gemini-flash-2.0
-    litellm_params:
-      model: gemini/gemini-2.0-flash
-      api_key: os.environ/GOOGLE_API_KEY
-
-  # ── Embedding Model ─────────────────────────────────────────────────
-  - model_name: text-embedding-3-small
-    litellm_params:
-      model: openai/text-embedding-3-small
-      api_key: os.environ/OPENAI_API_KEY
+      model: jina_ai/jina-embeddings-v2-base-en
+      api_key: os.environ/JINA_API_KEY
+      api_base: https://api.jina.ai/v1
 
 litellm_settings:
   drop_params: true

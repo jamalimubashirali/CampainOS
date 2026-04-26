@@ -184,13 +184,10 @@ export { sanitizeUserInput, assertPromptIsolation } from "./prompt-guard";
 // ── Cost-per-token lookup (P2 — feeds usage_events.cost_usd) ─────────────
 // Source: approximate list prices per million tokens (as of 2025)
 export const MODEL_COST_PER_TOKEN: Record<string, number> = {
-  "claude-opus-4": 15.0 / 1_000_000,
-  "claude-sonnet-4-5": 3.0 / 1_000_000,
-  "claude-haiku-4-5": 0.25 / 1_000_000,
-  "gpt-4o": 5.0 / 1_000_000,
-  "gpt-4o-mini": 0.15 / 1_000_000,
-  "google/gemini-1.5-pro": 3.5 / 1_000_000,
-  "google/gemini-flash-2.0": 0.1 / 1_000_000,
+  "google/gemini-2.0-flash-exp:free": 0,
+  "meta-llama/llama-3.3-70b-instruct:free": 0,
+  "mistralai/mistral-small-3.1-24b-instruct:free": 0,
+  "qwen/qwen3-14b:free": 0,
 };
 
 export function estimateCostUsd(model: string, tokensUsed: number): number {

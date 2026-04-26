@@ -36,17 +36,22 @@ export async function signIn(
 ): Promise<AuthResult> {
   const supabase = getSupabase();
   if (!supabase) {
-    // Dev mode — redirect directly
+    // Dev mode — bypass auth
+    document.cookie = `sb-access-token=dev-mode-token; path=/; max-age=86400; SameSite=Lax; Secure`;
     return { success: true, redirectTo: "/dashboard" };
   }
 
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
 
   if (error) {
     return { success: false, error: error.message };
+  }
+
+  if (data.session) {
+    document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=${data.session.expires_in}; SameSite=Lax; Secure`;
   }
 
   return { success: true, redirectTo: "/dashboard" };
@@ -94,6 +99,8 @@ export async function signOut(): Promise<void> {
   if (supabase) {
     await supabase.auth.signOut();
   }
+  document.cookie =
+    "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   window.location.href = "/login";
 }
 
