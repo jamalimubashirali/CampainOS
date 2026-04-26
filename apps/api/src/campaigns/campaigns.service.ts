@@ -1,65 +1,167 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { CampaignStatus } from "@campaignos/shared";
+import type { Campaign as DbCampaign } from "@campaignos/db";
+import { SupabaseService } from "../supabase/supabase.service";
 import { CreateCampaignDto } from "./dto/create-campaign.dto";
+
+/** Shape of a campaign record as returned by the API */
+export interface CampaignRecord {
+  id: string;
+  clientId: string;
+  status: CampaignStatus;
+  brief: Record<string, unknown>;
+  createdAt: string;
+}
+
+function dbRowToRecord(row: DbCampaign): CampaignRecord {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    status: row.status as CampaignStatus,
+    brief: row.brief,
+    createdAt: row.created_at,
+  };
+}
 
 /**
  * Campaign service — manages campaign lifecycle.
- * In Phase 1 this uses in-memory storage; later replaced by Supabase.
+ * Persists to Supabase when credentials are available,
+ * falls back to in-memory storage for local dev without a DB.
  */
 @Injectable()
 export class CampaignsService {
   private readonly logger = new Logger(CampaignsService.name);
 
-  // Temporary in-memory store — replaced by Supabase in Step 3
-  private readonly campaigns = new Map<
-    string,
-    {
-      id: string;
-      clientId: string;
-      status: CampaignStatus;
-      brief: Record<string, unknown>;
-      createdAt: string;
-    }
-  >();
+  // In-memory fallback store
+  private readonly inMemory = new Map<string, CampaignRecord>();
 
-  create(dto: CreateCampaignDto) {
-    const id = crypto.randomUUID();
-    const campaign = {
-      id,
-      clientId: dto.clientId,
-      status: "draft" as CampaignStatus,
-      brief: {
-        goal: dto.goal,
-        audience: dto.audience,
-        budget: dto.budget,
-        channels: dto.channels,
-        timeline: dto.timeline,
-      },
-      createdAt: new Date().toISOString(),
+  constructor(private readonly supabase: SupabaseService) {}
+
+  private get db() {
+    return this.supabase.client;
+  }
+
+  // ─── Create ──────────────────────────────────────────────────────────
+
+  async create(dto: CreateCampaignDto): Promise<CampaignRecord> {
+    const brief = {
+      goal: dto.goal,
+      audience: dto.audience,
+      budget: dto.budget,
+      channels: dto.channels,
+      timeline: dto.timeline,
     };
 
-    this.campaigns.set(id, campaign);
-    this.logger.log(`Campaign created: ${id}`);
-    return campaign;
-  }
+    if (this.db) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (this.db as any)
+        .from("campaigns")
+        .insert({
+          client_id: dto.clientId,
+          status: "draft",
+          brief,
+          strategy_snapshot: null,
+          total_tokens_used: 0,
+          total_cost_usd: 0,
+          completed_at: null,
+        })
+        .select()
+        .single();
 
-  findAll() {
-    return Array.from(this.campaigns.values());
-  }
-
-  findOne(id: string) {
-    const campaign = this.campaigns.get(id);
-    if (!campaign) {
-      throw new NotFoundException(`Campaign ${id} not found`);
+      if (error) {
+        this.logger.error("Supabase insert failed, using in-memory", error);
+      } else if (data) {
+        const record = dbRowToRecord(data);
+        this.logger.log(`Campaign created in Supabase: ${record.id}`);
+        return record;
+      }
     }
+
+    // Fallback
+    const id = crypto.randomUUID();
+    const record: CampaignRecord = {
+      id,
+      clientId: dto.clientId,
+      status: "draft",
+      brief,
+      createdAt: new Date().toISOString(),
+    };
+    this.inMemory.set(id, record);
+    this.logger.log(`Campaign created in-memory: ${id}`);
+    return record;
+  }
+
+  // ─── List ────────────────────────────────────────────────────────────
+
+  async findAll(): Promise<CampaignRecord[]> {
+    if (this.db) {
+      const { data, error } = await this.db
+        .from("campaigns")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (!error && data) {
+        return data.map(dbRowToRecord);
+      }
+      this.logger.error("Supabase select failed, falling back", error);
+    }
+
+    return Array.from(this.inMemory.values());
+  }
+
+  // ─── Get One ─────────────────────────────────────────────────────────
+
+  async findOne(id: string): Promise<CampaignRecord> {
+    if (this.db) {
+      const { data, error } = await this.db
+        .from("campaigns")
+        .select("*")
+        .eq("id", id)
+        .single();
+
+      if (!error && data) {
+        return dbRowToRecord(data);
+      }
+    }
+
+    const campaign = this.inMemory.get(id);
+    if (!campaign) throw new NotFoundException(`Campaign ${id} not found`);
     return campaign;
   }
 
-  handleApproval(
+  // ─── Update status helper ─────────────────────────────────────────────
+
+  async updateStatus(
+    id: string,
+    status: CampaignStatus,
+  ): Promise<CampaignRecord> {
+    if (this.db) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (this.db as any)
+        .from("campaigns")
+        .update({ status })
+        .eq("id", id)
+        .select()
+        .single();
+
+      if (!error && data) {
+        return dbRowToRecord(data);
+      }
+    }
+
+    const campaign = this.inMemory.get(id);
+    if (!campaign) throw new NotFoundException(`Campaign ${id} not found`);
+    campaign.status = status;
+    return campaign;
+  }
+
+  // ─── Approve ─────────────────────────────────────────────────────────
+
+  async handleApproval(
     id: string,
     body: { assetIds: string[]; action: "approve" | "reject" },
   ) {
-    const campaign = this.findOne(id);
+    const campaign = await this.findOne(id);
     this.logger.log(
       `${body.action} ${body.assetIds.length} assets for campaign ${id}`,
     );
@@ -71,9 +173,10 @@ export class CampaignsService {
     };
   }
 
-  publish(id: string) {
-    const campaign = this.findOne(id);
-    campaign.status = "publishing";
+  // ─── Publish ─────────────────────────────────────────────────────────
+
+  async publish(id: string) {
+    const campaign = await this.updateStatus(id, "publishing");
     this.logger.log(`Publishing campaign ${id}`);
     return { campaignId: campaign.id, status: campaign.status };
   }

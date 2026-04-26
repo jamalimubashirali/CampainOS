@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import {
   Rocket,
   Users,
@@ -6,78 +9,9 @@ import {
   ArrowUpRight,
   Zap,
   Brain,
+  Loader2,
 } from "lucide-react";
-
-// Mock data — will be replaced by real API calls
-const stats = [
-  {
-    label: "Active Campaigns",
-    value: "12",
-    change: "+3 this week",
-    icon: Rocket,
-    color: "text-voltage",
-    bg: "bg-voltage/10",
-  },
-  {
-    label: "Total Clients",
-    value: "8",
-    change: "+1 this month",
-    icon: Users,
-    color: "text-signal",
-    bg: "bg-signal/10",
-  },
-  {
-    label: "Content Generated",
-    value: "347",
-    change: "+89 this week",
-    icon: TrendingUp,
-    color: "text-gold",
-    bg: "bg-gold/10",
-  },
-  {
-    label: "Agents Active",
-    value: "5",
-    change: "Running now",
-    icon: Activity,
-    color: "text-signal",
-    bg: "bg-signal/10",
-  },
-];
-
-const recentCampaigns = [
-  {
-    id: "1",
-    name: "Q2 Brand Awareness Push",
-    client: "TechCorp",
-    status: "running",
-    agents: 3,
-    progress: 65,
-  },
-  {
-    id: "2",
-    name: "Product Launch — Series X",
-    client: "InnovateLabs",
-    status: "review",
-    agents: 0,
-    progress: 90,
-  },
-  {
-    id: "3",
-    name: "Holiday Email Sequence",
-    client: "RetailMax",
-    status: "draft",
-    agents: 0,
-    progress: 10,
-  },
-  {
-    id: "4",
-    name: "LinkedIn Thought Leadership",
-    client: "ConsultPro",
-    status: "live",
-    agents: 1,
-    progress: 100,
-  },
-];
+import { campaignsApi, type Campaign } from "@/lib/api";
 
 const statusColors: Record<string, string> = {
   draft: "bg-muted/20 text-muted-text",
@@ -85,10 +19,65 @@ const statusColors: Record<string, string> = {
   review: "bg-amber/15 text-amber",
   live: "bg-signal/15 text-signal",
   completed: "bg-signal/15 text-signal",
+  publishing: "bg-voltage/15 text-voltage",
   failed: "bg-alert/15 text-alert",
 };
 
 export default function DashboardPage() {
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    campaignsApi
+      .list()
+      .then(setCampaigns)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const active = campaigns.filter(
+    (c) => c.status === "running" || c.status === "live",
+  ).length;
+  const inReview = campaigns.filter((c) => c.status === "review").length;
+  const total = campaigns.length;
+
+  const stats = [
+    {
+      label: "Active Campaigns",
+      value: loading ? "—" : String(active),
+      change: `${total} total`,
+      icon: Rocket,
+      color: "text-voltage",
+      bg: "bg-voltage/10",
+    },
+    {
+      label: "Total Campaigns",
+      value: loading ? "—" : String(total),
+      change: "All time",
+      icon: Users,
+      color: "text-signal",
+      bg: "bg-signal/10",
+    },
+    {
+      label: "Awaiting Review",
+      value: loading ? "—" : String(inReview),
+      change: "Need approval",
+      icon: TrendingUp,
+      color: "text-gold",
+      bg: "bg-gold/10",
+    },
+    {
+      label: "Running Now",
+      value: loading ? "—" : String(active),
+      change: "Live agents",
+      icon: Activity,
+      color: "text-signal",
+      bg: "bg-signal/10",
+    },
+  ];
+
+  const recentCampaigns = campaigns.slice(0, 5);
+
   return (
     <div className="space-y-8">
       {/* Header */}
@@ -114,7 +103,11 @@ export default function DashboardPage() {
               </div>
             </div>
             <p className="mt-3 text-3xl font-semibold tabular-nums">
-              {stat.value}
+              {loading ? (
+                <Loader2 className="h-6 w-6 animate-spin text-muted-text" />
+              ) : (
+                stat.value
+              )}
             </p>
             <p className="mt-1 text-xs text-muted-text">{stat.change}</p>
           </div>
@@ -135,80 +128,86 @@ export default function DashboardPage() {
         </div>
 
         <div className="card-surface overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-voltage/8 text-left text-xs font-medium text-muted-text">
-                <th className="px-5 py-3">Campaign</th>
-                <th className="px-5 py-3">Client</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">
-                  <div className="flex items-center gap-1">
-                    <Brain className="h-3 w-3" />
-                    Agents
-                  </div>
-                </th>
-                <th className="px-5 py-3">Progress</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentCampaigns.map((campaign) => (
-                <tr
-                  key={campaign.id}
-                  className="border-b border-voltage/5 last:border-0 transition-colors hover:bg-ink-surface/30"
-                >
-                  <td className="px-5 py-3.5">
-                    <a
-                      href={`/dashboard/campaigns/${campaign.id}`}
-                      className="text-sm font-medium text-platinum hover:text-voltage transition-colors"
-                    >
-                      {campaign.name}
-                    </a>
-                  </td>
-                  <td className="px-5 py-3.5 text-sm text-muted-text">
-                    {campaign.client}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
-                        statusColors[campaign.status]
-                      }`}
-                    >
-                      {campaign.status === "running" && (
-                        <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-voltage animate-pulse" />
-                      )}
-                      {campaign.status === "live" && (
-                        <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-signal animate-pulse" />
-                      )}
-                      {campaign.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3.5 text-sm tabular-nums text-muted-text">
-                    {campaign.agents > 0 ? (
-                      <span className="flex items-center gap-1.5">
-                        <Zap className="h-3 w-3 text-voltage" />
-                        {campaign.agents} active
-                      </span>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <div className="h-1.5 w-24 rounded-full bg-ink-deep">
-                        <div
-                          className="h-1.5 rounded-full bg-voltage transition-all"
-                          style={{ width: `${campaign.progress}%` }}
-                        />
-                      </div>
-                      <span className="text-xs tabular-nums text-muted-text">
-                        {campaign.progress}%
-                      </span>
+          {loading ? (
+            <div className="flex items-center justify-center py-12 text-muted-text">
+              <Loader2 className="h-5 w-5 animate-spin mr-2" />
+              Loading campaigns…
+            </div>
+          ) : recentCampaigns.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <Rocket className="h-8 w-8 text-muted-text/30 mb-2" />
+              <p className="text-sm text-muted-text">No campaigns yet</p>
+              <a
+                href="/dashboard/campaigns/new"
+                className="mt-3 text-xs text-voltage hover:underline"
+              >
+                Create your first campaign →
+              </a>
+            </div>
+          ) : (
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-voltage/8 text-left text-xs font-medium text-muted-text">
+                  <th className="px-5 py-3">Campaign</th>
+                  <th className="px-5 py-3">Client</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">
+                    <div className="flex items-center gap-1">
+                      <Brain className="h-3 w-3" />
+                      Agents
                     </div>
-                  </td>
+                  </th>
+                  <th className="px-5 py-3">Created</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {recentCampaigns.map((campaign) => (
+                  <tr
+                    key={campaign.id}
+                    className="border-b border-voltage/5 last:border-0 transition-colors hover:bg-ink-surface/30"
+                  >
+                    <td className="px-5 py-3.5">
+                      <a
+                        href={`/dashboard/campaigns/${campaign.id}`}
+                        className="text-sm font-medium text-platinum hover:text-voltage transition-colors"
+                      >
+                        {campaign.brief.goal ?? campaign.id}
+                      </a>
+                    </td>
+                    <td className="px-5 py-3.5 text-sm text-muted-text">
+                      {campaign.clientId}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
+                          statusColors[campaign.status] ?? statusColors.draft
+                        }`}
+                      >
+                        {(campaign.status === "running" ||
+                          campaign.status === "live") && (
+                          <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-voltage animate-pulse" />
+                        )}
+                        {campaign.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 text-sm tabular-nums text-muted-text">
+                      {campaign.status === "running" ? (
+                        <span className="flex items-center gap-1.5">
+                          <Zap className="h-3 w-3 text-voltage" />
+                          Active
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-xs text-muted-text tabular-nums">
+                      {new Date(campaign.createdAt).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     </div>

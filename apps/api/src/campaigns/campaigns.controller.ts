@@ -24,26 +24,26 @@ export class CampaignsController {
 
   @Post()
   @ApiOperation({ summary: "Create a new campaign from a brief" })
-  create(@Body() dto: CreateCampaignDto) {
+  async create(@Body() dto: CreateCampaignDto) {
     return this.campaignsService.create(dto);
   }
 
   @Get()
   @ApiOperation({ summary: "List all campaigns for the current agency" })
-  findAll() {
+  async findAll() {
     return this.campaignsService.findAll();
   }
 
   @Get(":id")
   @ApiOperation({ summary: "Get campaign state by ID" })
-  findOne(@Param("id") id: string) {
+  async findOne(@Param("id") id: string) {
     return this.campaignsService.findOne(id);
   }
 
   @Post(":id/run")
   @ApiOperation({ summary: "Start agent execution for a campaign" })
   async runCampaign(@Param("id") id: string) {
-    const campaign = this.campaignsService.findOne(id);
+    const campaign = await this.campaignsService.findOne(id);
     return this.orchestrator.runCampaign(
       id,
       campaign.clientId,
@@ -64,13 +64,11 @@ export class CampaignsController {
   @Sse(":id/stream")
   @ApiOperation({ summary: "SSE stream — live agent progress for a campaign" })
   stream(@Param("id") id: string): Observable<MessageEvent> {
-    // Try to get real orchestrator stream first
     const campaignState = this.orchestrator.getCampaignState(id);
     if (campaignState) {
       return this.orchestrator.getProgressStream(id);
     }
 
-    // Fallback: heartbeat every 5s until campaign is running
     return interval(5000).pipe(
       map(
         (): MessageEvent => ({
@@ -91,14 +89,13 @@ export class CampaignsController {
     @Param("id") id: string,
     @Body() body: { assetIds: string[]; action: "approve" | "reject" },
   ) {
-    // Notify orchestrator of approval
     await this.orchestrator.handleApproval(id, body.action === "approve");
     return this.campaignsService.handleApproval(id, body);
   }
 
   @Post(":id/publish")
   @ApiOperation({ summary: "Trigger publishing for approved campaign assets" })
-  publish(@Param("id") id: string) {
+  async publish(@Param("id") id: string) {
     return this.campaignsService.publish(id);
   }
 }

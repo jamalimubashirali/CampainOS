@@ -11,7 +11,9 @@ import {
   ArrowLeft,
   Loader2,
   Upload,
+  AlertCircle,
 } from "lucide-react";
+import { campaignsApi } from "@/lib/api";
 
 const STEPS = [
   { id: 1, label: "Brief", icon: FileText },
@@ -34,6 +36,7 @@ const CHANNELS = [
 
 export default function NewCampaignPage() {
   const [step, setStep] = useState(1);
+  const [campaignId, setCampaignId] = useState<string | null>(null);
   const [brief, setBrief] = useState({
     goal: "",
     audience: "",
@@ -42,6 +45,7 @@ export default function NewCampaignPage() {
     channels: [] as string[],
   });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const toggleChannel = (ch: string) => {
     setBrief((prev) => ({
@@ -54,11 +58,39 @@ export default function NewCampaignPage() {
 
   const handleSubmitBrief = async () => {
     setLoading(true);
-    // TODO: POST to NestJS /api/v1/campaigns
-    setTimeout(() => {
-      setLoading(false);
+    setError(null);
+    try {
+      const campaign = await campaignsApi.create({
+        clientId: "default-client", // TODO: let user select a client
+        goal: brief.goal,
+        audience: brief.audience,
+        budget: parseFloat(brief.budget) || 0,
+        channels: brief.channels.map((c) => c.toLowerCase()),
+        timeline: brief.timeline,
+      });
+      setCampaignId(campaign.id);
       setStep(2);
-    }, 1500);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to create campaign",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRunAgents = async () => {
+    if (!campaignId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await campaignsApi.run(campaignId);
+      setStep(3);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to start agents");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -98,6 +130,14 @@ export default function NewCampaignPage() {
           </div>
         ))}
       </div>
+
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center gap-3 rounded-lg border border-alert/30 bg-alert/10 px-4 py-3 text-sm text-alert">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      )}
 
       {/* Step Content */}
       <div className="card-surface p-8">
@@ -307,11 +347,18 @@ export default function NewCampaignPage() {
                 Edit Brief
               </button>
               <button
-                onClick={() => setStep(3)}
-                className="flex items-center gap-2 rounded-lg bg-voltage px-6 py-2.5 text-sm font-medium text-white transition-all hover:bg-voltage-hover hover:shadow-lg hover:shadow-voltage/20"
+                onClick={handleRunAgents}
+                disabled={loading}
+                className="flex items-center gap-2 rounded-lg bg-voltage px-6 py-2.5 text-sm font-medium text-white transition-all hover:bg-voltage-hover hover:shadow-lg hover:shadow-voltage/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Confirm & Run Agents
-                <ArrowRight className="h-4 w-4" />
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    Confirm &amp; Run Agents
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
               </button>
             </div>
           </div>

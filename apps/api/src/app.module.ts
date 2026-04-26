@@ -6,6 +6,7 @@ import { APP_GUARD } from "@nestjs/core";
 import { CampaignsModule } from "./campaigns/campaigns.module";
 import { HealthModule } from "./health/health.module";
 import { BillingModule } from "./billing/billing.module";
+import { SupabaseModule } from "./supabase/supabase.module";
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { BillingModule } from "./billing/billing.module";
     ]),
 
     // ── Feature modules ──────────────────────────────────────────────
+    SupabaseModule,
     HealthModule,
     CampaignsModule,
     BillingModule,
