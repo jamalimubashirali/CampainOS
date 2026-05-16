@@ -63,7 +63,9 @@ export class SupabaseAuthGuard implements CanActivate {
         id: data.user.id,
         email: data.user.email,
         role: data.user.app_metadata?.role ?? "campaign_manager",
-        agencyId: data.user.app_metadata?.agency_id,
+        // agencyId from app_metadata, or fall back to the user's own ID
+        // (new users are their own "agency" until assigned)
+        agencyId: data.user.app_metadata?.agency_id ?? data.user.id,
       };
 
       return true;

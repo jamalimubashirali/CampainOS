@@ -1,25 +1,10 @@
 /**
  * Supabase Auth helpers for the frontend.
  * Provides login, signup, logout, and session management.
+ * Uses @supabase/ssr browser client for proper cookie-based sessions.
  */
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-
-let _supabase: SupabaseClient | null = null;
-
-function getSupabase(): SupabaseClient | null {
-  if (_supabase) return _supabase;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!url || !key) {
-    return null; // Supabase not configured — dev mode
-  }
-
-  _supabase = createClient(url, key);
-  return _supabase;
-}
+import { createBrowserSupabase } from "./supabase";
 
 export interface AuthResult {
   success: boolean;
@@ -34,9 +19,9 @@ export async function signIn(
   email: string,
   password: string,
 ): Promise<AuthResult> {
-  const supabase = getSupabase();
+  const supabase = createBrowserSupabase();
   if (!supabase) {
-    // Dev mode — bypass auth
+    // Dev mode — bypass auth with a cookie
     document.cookie = `sb-access-token=dev-mode-token; path=/; max-age=86400; SameSite=Lax; Secure`;
     return { success: true, redirectTo: "/dashboard" };
   }
@@ -50,6 +35,7 @@ export async function signIn(
     return { success: false, error: error.message };
   }
 
+  // Store access token in a cookie for the API client
   if (data.session) {
     document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=${data.session.expires_in}; SameSite=Lax; Secure`;
   }
@@ -65,7 +51,7 @@ export async function signUp(
   password: string,
   agencyName: string,
 ): Promise<AuthResult> {
-  const supabase = getSupabase();
+  const supabase = createBrowserSupabase();
   if (!supabase) {
     return { success: true, redirectTo: "/dashboard" };
   }
@@ -95,10 +81,11 @@ export async function signUp(
  * Sign out and redirect to login.
  */
 export async function signOut(): Promise<void> {
-  const supabase = getSupabase();
+  const supabase = createBrowserSupabase();
   if (supabase) {
     await supabase.auth.signOut();
   }
+  // Clear the legacy cookie
   document.cookie =
     "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
   window.location.href = "/login";
@@ -108,11 +95,24 @@ export async function signOut(): Promise<void> {
  * Get the current session (if any).
  */
 export async function getSession() {
-  const supabase = getSupabase();
+  const supabase = createBrowserSupabase();
   if (!supabase) return null;
 
   const {
     data: { session },
   } = await supabase.auth.getSession();
   return session;
+}
+
+/**
+ * Get the current user (if any).
+ */
+export async function getUser() {
+  const supabase = createBrowserSupabase();
+  if (!supabase) return null;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
 }

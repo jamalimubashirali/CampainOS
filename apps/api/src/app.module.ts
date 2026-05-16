@@ -4,6 +4,8 @@ import { LoggerModule } from "nestjs-pino";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD } from "@nestjs/core";
 import { CampaignsModule } from "./campaigns/campaigns.module";
+import { ClientsModule } from "./clients/clients.module";
+import { AuditModule } from "./audit/audit.module";
 import { HealthModule } from "./health/health.module";
 import { BillingModule } from "./billing/billing.module";
 import { SupabaseModule } from "./supabase/supabase.module";
@@ -46,8 +48,10 @@ import { SupabaseModule } from "./supabase/supabase.module";
 
     // ── Feature modules ──────────────────────────────────────────────
     SupabaseModule,
+    AuditModule,
     HealthModule,
     CampaignsModule,
+    ClientsModule,
     BillingModule,
   ],
   providers: [

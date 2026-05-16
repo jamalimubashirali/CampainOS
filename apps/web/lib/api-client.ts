@@ -1,21 +1,31 @@
 /**
- * API client for CampaignOS frontend → NestJS backend.
- * Typed fetch wrapper with error handling and SSE streaming.
+ * CampaignOS API Client — Single source of truth.
+ * Typed fetch wrapper with auth token injection and SSE streaming.
  */
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
 // ── Types ─────────────────────────────────────────────────────────────
 export interface Campaign {
   id: string;
   clientId: string;
-  status: string;
+  agencyId: string;
+  status:
+    | "draft"
+    | "briefing"
+    | "running"
+    | "review"
+    | "publishing"
+    | "live"
+    | "paused"
+    | "completed"
+    | "failed";
   brief: {
-    goal: string;
+    goal?: string;
     audience?: string;
     budget?: number;
-    channels: string[];
+    channels?: string[];
     timeline?: string;
   };
   createdAt: string;
@@ -31,16 +41,30 @@ export interface CreateCampaignPayload {
 }
 
 export interface AgentProgressEvent {
-  type: string;
-  agentType?: string;
-  campaignId: string;
+  type:
+    | "AGENT_STARTED"
+    | "AGENT_THINKING"
+    | "AGENT_TOOL_CALL"
+    | "AGENT_COMPLETED"
+    | "AGENT_FAILED"
+    | "AGENT_CONSULTATION"
+    | "AGENT_ESCALATION"
+    | "CAMPAIGN_COMPLETE";
+  agentType: string;
   message: string;
-  data?: Record<string, unknown>;
   timestamp: string;
+  metadata?: Record<string, unknown>;
+}
+
+// ── Auth Token Extraction ─────────────────────────────────────────────
+function getAuthToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/sb-access-token=([^;]+)/);
+  return match ? match[1] : null;
 }
 
 // ── Error Handling ────────────────────────────────────────────────────
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
@@ -50,25 +74,40 @@ class ApiError extends Error {
   }
 }
 
+// ── Core Fetch ────────────────────────────────────────────────────────
 async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const url = `${API_BASE}${path}`;
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
 
-  const response = await fetch(url, {
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
+    headers,
   });
 
   if (!response.ok) {
     const body = await response.text().catch(() => "Unknown error");
+
+    // 401 — redirect to login
+    if (response.status === 401 && typeof window !== "undefined") {
+      document.cookie =
+        "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+    }
+
     throw new ApiError(response.status, body);
   }
 
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -95,26 +134,26 @@ export const campaignApi = {
 
   /** Approve or reject campaign assets (HITL). */
   approve: (id: string, action: "approve" | "reject", assetIds: string[]) =>
-    apiFetch<Record<string, unknown>>(`/campaigns/${id}/approve`, {
+    apiFetch<{ status: string }>(`/campaigns/${id}/approve`, {
       method: "POST",
       body: JSON.stringify({ action, assetIds }),
     }),
 
-  /** Publish approved campaign. */
+  /** Publish approved campaign assets. */
   publish: (id: string) =>
-    apiFetch<Record<string, unknown>>(`/campaigns/${id}/publish`, {
+    apiFetch<{ status: string }>(`/campaigns/${id}/publish`, {
       method: "POST",
     }),
 
   /**
    * Subscribe to real-time agent progress via SSE.
-   * Returns an EventSource that emits AgentProgressEvents.
+   * Returns a cleanup function to close the connection.
    */
   subscribeToProgress: (
     campaignId: string,
     onEvent: (event: AgentProgressEvent) => void,
     onError?: (error: Event) => void,
-  ): EventSource => {
+  ): (() => void) => {
     const url = `${API_BASE}/campaigns/${campaignId}/stream`;
     const source = new EventSource(url);
 
@@ -131,6 +170,138 @@ export const campaignApi = {
       onError?.(event);
     };
 
-    return source;
+    return () => source.close();
   },
+};
+
+// ── Backwards-compatible alias ────────────────────────────────────────
+export const campaignsApi = {
+  list: campaignApi.list,
+  get: campaignApi.get,
+  create: campaignApi.create,
+  run: campaignApi.run,
+  approve: (id: string, assetIds: string[], action: "approve" | "reject") =>
+    campaignApi.approve(id, action, assetIds),
+  publish: campaignApi.publish,
+};
+
+// ── Health ────────────────────────────────────────────────────────────
+export const healthApi = {
+  check: () => apiFetch<{ status: string }>("/health"),
+};
+
+// ── Billing API ───────────────────────────────────────────────────────
+export interface PlanInfo {
+  tier: string;
+  campaigns: number;
+  clients: number;
+  integrations: number;
+  agents: number;
+  whiteLabel: boolean;
+  customDomain: boolean;
+  priorityLlm: boolean;
+  customRag: boolean;
+  monthlyPriceCents: number;
+  monthlyPriceUsd: string;
+}
+
+export interface SubscriptionInfo {
+  plan: string;
+  status: string;
+  currentPeriodEnd?: string;
+  limits: {
+    campaigns: number;
+    clients: number;
+    integrations: number;
+    agents: number;
+    whiteLabel: boolean;
+    customDomain: boolean;
+    priorityLlm: boolean;
+    customRag: boolean;
+    monthlyPriceCents: number;
+  };
+}
+
+export const billingApi = {
+  /** Get available pricing plans (public). */
+  plans: () => apiFetch<PlanInfo[]>("/billing/plans"),
+
+  /** Get current agency subscription. */
+  subscription: () => apiFetch<SubscriptionInfo>("/billing/subscription"),
+
+  /** Create a Stripe checkout session for plan upgrade. */
+  checkout: (plan: string) =>
+    apiFetch<{ url?: string; sessionId?: string; error?: string }>(
+      "/billing/checkout",
+      { method: "POST", body: JSON.stringify({ plan }) },
+    ),
+
+  /** Create a Stripe customer portal session. */
+  portal: () =>
+    apiFetch<{ url?: string; returnUrl?: string; message?: string }>(
+      "/billing/portal",
+      { method: "POST" },
+    ),
+};
+
+// ── Clients API ───────────────────────────────────────────────────────
+export interface Client {
+  id: string;
+  name: string;
+  industry?: string;
+  website?: string;
+  contactEmail?: string;
+  campaigns: number;
+  status: "active" | "inactive";
+  createdAt: string;
+}
+
+export interface CreateClientPayload {
+  name: string;
+  industry?: string;
+  website?: string;
+  contactEmail?: string;
+}
+
+export const clientsApi = {
+  /** List all clients for the current agency. */
+  list: () => apiFetch<Client[]>("/clients"),
+
+  /** Get a single client by ID. */
+  get: (id: string) => apiFetch<Client>(`/clients/${id}`),
+
+  /** Create a new client. */
+  create: (payload: CreateClientPayload) =>
+    apiFetch<Client>("/clients", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  /** Update a client. */
+  update: (id: string, payload: Partial<CreateClientPayload>) =>
+    apiFetch<Client>(`/clients/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  /** Delete a client. */
+  delete: (id: string) =>
+    apiFetch<void>(`/clients/${id}`, { method: "DELETE" }),
+};
+
+// ── Audit API ─────────────────────────────────────────────────────────
+export interface AuditEntry {
+  id: string;
+  agencyId: string;
+  userId?: string;
+  action: string;
+  resourceType: string;
+  resourceId?: string;
+  metadata?: Record<string, unknown>;
+  timestamp: string;
+}
+
+export const auditApi = {
+  /** Get recent audit log entries for the current agency. */
+  list: () => apiFetch<AuditEntry[]>("/billing/audit"),
 };

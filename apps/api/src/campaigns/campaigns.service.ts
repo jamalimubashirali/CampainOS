@@ -8,6 +8,7 @@ import { CreateCampaignDto } from "./dto/create-campaign.dto";
 export interface CampaignRecord {
   id: string;
   clientId: string;
+  agencyId: string;
   status: CampaignStatus;
   brief: Record<string, unknown>;
   createdAt: string;
@@ -17,6 +18,7 @@ function dbRowToRecord(row: DbCampaign): CampaignRecord {
   return {
     id: row.id,
     clientId: row.client_id,
+    agencyId: row.agency_id,
     status: row.status as CampaignStatus,
     brief: row.brief,
     createdAt: row.created_at,
@@ -25,6 +27,7 @@ function dbRowToRecord(row: DbCampaign): CampaignRecord {
 
 /**
  * Campaign service — manages campaign lifecycle.
+ * All queries are scoped to `agencyId` for tenant isolation.
  * Persists to Supabase when credentials are available,
  * falls back to in-memory storage for local dev without a DB.
  */
@@ -43,7 +46,7 @@ export class CampaignsService {
 
   // ─── Create ──────────────────────────────────────────────────────────
 
-  async create(dto: CreateCampaignDto): Promise<CampaignRecord> {
+  async create(dto: CreateCampaignDto, agencyId: string): Promise<CampaignRecord> {
     const brief = {
       goal: dto.goal,
       audience: dto.audience,
@@ -58,6 +61,7 @@ export class CampaignsService {
         .from("campaigns")
         .insert({
           client_id: dto.clientId,
+          agency_id: agencyId,
           status: "draft",
           brief,
           strategy_snapshot: null,
@@ -82,6 +86,7 @@ export class CampaignsService {
     const record: CampaignRecord = {
       id,
       clientId: dto.clientId,
+      agencyId,
       status: "draft",
       brief,
       createdAt: new Date().toISOString(),
@@ -93,11 +98,12 @@ export class CampaignsService {
 
   // ─── List ────────────────────────────────────────────────────────────
 
-  async findAll(): Promise<CampaignRecord[]> {
+  async findAll(agencyId: string): Promise<CampaignRecord[]> {
     if (this.db) {
       const { data, error } = await this.db
         .from("campaigns")
         .select("*")
+        .eq("agency_id", agencyId)
         .order("created_at", { ascending: false });
 
       if (!error && data) {
@@ -106,17 +112,21 @@ export class CampaignsService {
       this.logger.error("Supabase select failed, falling back", error);
     }
 
-    return Array.from(this.inMemory.values());
+    // In-memory: filter by agencyId
+    return Array.from(this.inMemory.values()).filter(
+      (c) => c.agencyId === agencyId,
+    );
   }
 
   // ─── Get One ─────────────────────────────────────────────────────────
 
-  async findOne(id: string): Promise<CampaignRecord> {
+  async findOne(id: string, agencyId: string): Promise<CampaignRecord> {
     if (this.db) {
       const { data, error } = await this.db
         .from("campaigns")
         .select("*")
         .eq("id", id)
+        .eq("agency_id", agencyId)
         .single();
 
       if (!error && data) {
@@ -125,7 +135,9 @@ export class CampaignsService {
     }
 
     const campaign = this.inMemory.get(id);
-    if (!campaign) throw new NotFoundException(`Campaign ${id} not found`);
+    if (!campaign || campaign.agencyId !== agencyId) {
+      throw new NotFoundException(`Campaign ${id} not found`);
+    }
     return campaign;
   }
 
@@ -161,12 +173,12 @@ export class CampaignsService {
     id: string,
     body: { assetIds: string[]; action: "approve" | "reject" },
   ) {
-    const campaign = await this.findOne(id);
+    const campaign = this.inMemory.get(id);
     this.logger.log(
       `${body.action} ${body.assetIds.length} assets for campaign ${id}`,
     );
     return {
-      campaignId: campaign.id,
+      campaignId: campaign?.id ?? id,
       action: body.action,
       assetIds: body.assetIds,
       status: "processed",

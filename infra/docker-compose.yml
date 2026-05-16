@@ -1,48 +1,128 @@
-version: "3.9"
+# ============================================================
+# CampaignOS — Full Development & Production Stack
+# ============================================================
+# Usage:
+#   Local dev (infra only):    docker compose up postgres redis
+#   Full local stack:          docker compose up
+#   Production build:          docker compose -f docker-compose.yml up --build
+# ============================================================
 
 services:
-  # ── PostgreSQL (Supabase uses this, but for local dev) ──────────────
+  # ── PostgreSQL (Supabase-compatible) ────────────────────────
   postgres:
-    image: postgres:16-alpine
+    image: supabase/postgres:15.1.1.78
+    restart: unless-stopped
     ports:
-      - "54322:5432"
+      - "5432:5432"
     environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campaignos-dev-pw}
       POSTGRES_DB: campaignos
-      POSTGRES_USER: campaignos
-      POSTGRES_PASSWORD: campaignos_dev
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U campaignos"]
-      interval: 5s
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── Redis (SSE pub/sub, caching, rate limiting) ─────────────────────
+  # ── Redis (caching, pub/sub, rate limiting) ────────────────
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
       - "6379:6379"
-    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── LiteLLM Proxy (multi-model routing) ─────────────────────────────
+  # ── LiteLLM Proxy (optional — only needed for local model routing) ──
   litellm:
     image: ghcr.io/berriai/litellm:main-latest
+    restart: unless-stopped
     ports:
-      - "4000:4000"
-    environment:
-      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-dev-master-key}
+      - "4001:4000"
     volumes:
       - ./litellm-config.yaml:/app/config.yaml
-    command: --config /app/config.yaml --detailed_debug
+    command: ["--config", "/app/config.yaml"]
+    environment:
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      JINA_API_KEY: ${JINA_API_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-litellm-dev}
     depends_on:
       redis:
         condition: service_healthy
+    profiles:
+      - full  # Only starts with: docker compose --profile full up
+
+  # ── CampaignOS API (NestJS) ─────────────────────────────────
+  api:
+    build:
+      context: ../
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-4000}:4000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      API_PORT: 4000
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      JINA_API_KEY: ${JINA_API_KEY}
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      STRIPE_PRICE_STARTER: ${STRIPE_PRICE_STARTER}
+      STRIPE_PRICE_AGENCY: ${STRIPE_PRICE_AGENCY}
+      STRIPE_PRICE_AGENCY_PRO: ${STRIPE_PRICE_AGENCY_PRO}
+      STRIPE_PRICE_WHITE_LABEL: ${STRIPE_PRICE_WHITE_LABEL}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+      SENTRY_DSN: ${SENTRY_DSN}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-campaignos-prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    profiles:
+      - full
+
+  # ── CampaignOS Web (Next.js) ────────────────────────────────
+  web:
+    build:
+      context: ../
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api/v1}
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      HOSTNAME: "0.0.0.0"
+    depends_on:
+      api:
+        condition: service_healthy
+    profiles:
+      - full
 
 volumes:
   pgdata:
+  redisdata:

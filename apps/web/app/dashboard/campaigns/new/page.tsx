@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   FileText,
   Sparkles,
@@ -35,6 +36,7 @@ const CHANNELS = [
 ];
 
 export default function NewCampaignPage() {
+  const router = useRouter();
   const [step, setStep] = useState(1);
   const [campaignId, setCampaignId] = useState<string | null>(null);
   const [brief, setBrief] = useState({
@@ -85,7 +87,8 @@ export default function NewCampaignPage() {
     setError(null);
     try {
       await campaignsApi.run(campaignId);
-      setStep(3);
+      // Navigate to the campaign detail page where SSE feed is live
+      router.push(`/dashboard/campaigns/${campaignId}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to start agents");
     } finally {

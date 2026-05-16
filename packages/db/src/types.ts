@@ -57,6 +57,7 @@ export interface Client {
 export interface Campaign {
   id: string;
   client_id: string;
+  agency_id: string;
   status: CampaignStatus;
   brief: Record<string, unknown>;
   strategy_snapshot: Record<string, unknown> | null;
