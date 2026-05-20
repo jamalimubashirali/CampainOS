@@ -59,9 +59,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     Promise.allSettled([
-      campaignsApi.list().then(setCampaigns),
-      clientsApi.list().then(setClients),
-      auditApi.list().then(setAuditLog),
+      campaignsApi.list().then(setCampaigns).catch(() => setCampaigns([])),
+      clientsApi.list().then(setClients).catch(() => setClients([])),
+      auditApi.list().then(setAuditLog).catch(() => setAuditLog([])),
     ]).finally(() => setLoading(false));
   }, []);
 

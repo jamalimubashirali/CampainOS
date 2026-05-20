@@ -56,11 +56,22 @@ export interface AgentProgressEvent {
   metadata?: Record<string, unknown>;
 }
 
+import { createBrowserSupabase } from "./supabase";
+
 // ── Auth Token Extraction ─────────────────────────────────────────────
-function getAuthToken(): string | null {
-  if (typeof document === "undefined") return null;
-  const match = document.cookie.match(/sb-access-token=([^;]+)/);
-  return match ? match[1] : null;
+async function getAuthToken(): Promise<string | null> {
+  const supabase = createBrowserSupabase();
+  if (!supabase) {
+    // Dev mode fallback
+    if (typeof document !== "undefined") {
+      const match = document.cookie.match(/sb-access-token=([^;]+)/);
+      return match ? match[1] : null;
+    }
+    return null;
+  }
+  
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.access_token ?? null;
 }
 
 // ── Error Handling ────────────────────────────────────────────────────
@@ -79,7 +90,7 @@ async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getAuthToken();
+  const token = await getAuthToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> | undefined),
@@ -97,11 +108,13 @@ async function apiFetch<T>(
   if (!response.ok) {
     const body = await response.text().catch(() => "Unknown error");
 
-    // 401 — redirect to login
+    // 401 — log the error but do NOT force a redirect.
+    // The dashboard uses Promise.allSettled and will gracefully show
+    // empty state if API calls fail. Forcing a redirect here causes
+    // an infinite login loop when the backend can't validate tokens
+    // (e.g., Supabase project paused, DNS issues, network errors).
     if (response.status === 401 && typeof window !== "undefined") {
-      document.cookie =
-        "sb-access-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-      window.location.href = `/login?redirect=${encodeURIComponent(window.location.pathname)}`;
+      console.warn("[api-client] 401 Unauthorized:", path);
     }
 
     throw new ApiError(response.status, body);

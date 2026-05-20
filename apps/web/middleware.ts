@@ -26,15 +26,12 @@ export async function middleware(request: NextRequest) {
 
   // Dev mode — no Supabase configured, allow all
   if (!url || !key) {
-    const response = NextResponse.next();
-    // Set a dev-mode header so API calls work without real auth
+    const response = NextResponse.next({ request });
     response.headers.set("x-dev-mode", "true");
     return response;
   }
 
-  let response = NextResponse.next({
-    request: { headers: request.headers },
-  });
+  let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(url, key, {
     cookies: {
@@ -42,16 +39,12 @@ export async function middleware(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        // Update request cookies for the current request
         cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value),
+          request.cookies.set(name, value)
         );
-        // Create a new response with updated cookies
-        response = NextResponse.next({
-          request: { headers: request.headers },
-        });
+        supabaseResponse = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options),
+          supabaseResponse.cookies.set(name, value, options)
         );
       },
     },
@@ -66,17 +59,24 @@ export async function middleware(request: NextRequest) {
   if (!user && pathname.startsWith("/dashboard")) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("redirect", pathname);
-    return NextResponse.redirect(loginUrl);
+    
+    // IMPORTANT: Even on redirect, we must preserve cookies that might have been cleared/updated
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    // Copy any cookies set by Supabase during getUser() into the redirect response
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      redirectResponse.cookies.set(cookie.name, cookie.value);
+    });
+    return redirectResponse;
   }
 
   // ── Legacy cookie support for API client ───────────────────────────
   // The API client reads `sb-access-token` from document.cookie
-  const session = (await supabase.auth.getSession()).data.session;
+  const { data: { session } } = await supabase.auth.getSession();
   if (session?.access_token) {
-    response.headers.set("x-access-token", session.access_token);
+    supabaseResponse.headers.set("x-access-token", session.access_token);
   }
 
-  return response;
+  return supabaseResponse;
 }
 
 export const config = {

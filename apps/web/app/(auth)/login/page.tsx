@@ -4,12 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { Zap, ArrowRight, Loader2 } from "lucide-react";
 import { signIn } from "@/lib/auth";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,7 +26,8 @@ export default function LoginPage() {
       return;
     }
 
-    window.location.href = result.redirectTo ?? "/dashboard";
+    router.push(result.redirectTo ?? "/dashboard");
+    router.refresh();
   };
 
   return (

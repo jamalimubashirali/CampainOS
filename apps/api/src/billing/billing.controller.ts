@@ -39,9 +39,9 @@ export class BillingController {
     private readonly configService: ConfigService,
     private readonly audit: AuditService,
   ) {
-    const secretKey = this.configService.get<string>("STRIPE_SECRET_KEY");
+    const secretKey = this.configService?.get<string>("STRIPE_SECRET_KEY");
     this.webhookSecret =
-      this.configService.get<string>("STRIPE_WEBHOOK_SECRET") ?? null;
+      this.configService?.get<string>("STRIPE_WEBHOOK_SECRET") ?? null;
 
     if (secretKey) {
       this.stripe = new Stripe(secretKey);

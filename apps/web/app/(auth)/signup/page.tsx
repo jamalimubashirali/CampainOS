@@ -3,22 +3,32 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Zap, ArrowRight, Loader2 } from "lucide-react";
+import { signUp } from "@/lib/auth";
+import { useRouter } from "next/navigation";
 
 export default function SignupPage() {
   const [agencyName, setAgencyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError(null);
 
-    // TODO: Wire to Supabase Auth + create agency row
-    setTimeout(() => {
+    const result = await signUp(email, password, agencyName);
+
+    if (!result.success) {
+      setError(result.error ?? "Registration failed");
       setLoading(false);
-      window.location.href = "/dashboard";
-    }, 1000);
+      return;
+    }
+
+    router.push(result.redirectTo ?? "/dashboard");
+    router.refresh();
   };
 
   return (
@@ -40,6 +50,12 @@ export default function SignupPage() {
         <p className="mb-8 text-center text-sm text-muted-text">
           Create an agency account and launch your first campaign
         </p>
+
+        {error && (
+          <div className="mb-4 rounded-lg border border-alert/30 bg-alert/10 px-4 py-3 text-sm text-alert">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "nest build",
-    "dev": "node node_modules/tsx/dist/cli.mjs watch src/main.ts",
+    "dev": "node --watch -r ts-node/register -r tsconfig-paths/register src/main.ts",
     "start": "node dist/main.js",
     "start:prod": "node dist/main.js",
     "lint": "eslint \"{src,test}/**/*.ts\"",
@@ -47,6 +47,8 @@
     "pino-pretty": "^13.0.0",
     "rimraf": "^6.0.0",
     "ts-jest": "^29.2.0",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
     "tsx": "^4.21.0",
     "typescript": "^5.8.0"
   }

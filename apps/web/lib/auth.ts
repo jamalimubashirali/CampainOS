@@ -37,7 +37,8 @@ export async function signIn(
 
   // Store access token in a cookie for the API client
   if (data.session) {
-    document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=${data.session.expires_in}; SameSite=Lax; Secure`;
+    const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+    document.cookie = `sb-access-token=${data.session.access_token}; path=/; max-age=${data.session.expires_in}; SameSite=Lax${isHttps ? "; Secure" : ""}`;
   }
 
   return { success: true, redirectTo: "/dashboard" };
