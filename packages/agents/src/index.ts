@@ -25,3 +25,4 @@ export { QualityJudgeAgent } from "./agents/quality-judge-agent";
 export { PublisherAgent } from "./agents/publisher-agent";
 export { MemoryAgent } from "./agents/memory-agent";
 export { LocalizationAgent } from "./agents/localization-agent";
+export { ReportingAgent } from "./agents/reporting-agent";

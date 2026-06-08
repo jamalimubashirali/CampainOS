@@ -60,18 +60,40 @@ import { createBrowserSupabase } from "./supabase";
 
 // ── Auth Token Extraction ─────────────────────────────────────────────
 async function getAuthToken(): Promise<string | null> {
-  const supabase = createBrowserSupabase();
-  if (!supabase) {
-    // Dev mode fallback
-    if (typeof document !== "undefined") {
-      const match = document.cookie.match(/sb-access-token=([^;]+)/);
-      return match ? match[1] : null;
+  // 1. If on the server (Next.js SSR/Server Actions)
+  if (typeof window === "undefined") {
+    try {
+      const { cookies } = await import("next/headers");
+      const cookieStore = await cookies();
+      const legacyToken = cookieStore.get("sb-access-token")?.value;
+      if (legacyToken) return legacyToken;
+    } catch {
+      // Next.js context not available
     }
     return null;
   }
-  
-  const { data: { session } } = await supabase.auth.getSession();
-  return session?.access_token ?? null;
+
+  // 2. If on the browser (Client Components)
+  const supabase = createBrowserSupabase();
+  if (supabase) {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        // Sync to cookie for SSR/middleware compatibility
+        const isHttps = typeof window !== "undefined" && window.location.protocol === "https:";
+        document.cookie = `sb-access-token=${session.access_token}; path=/; max-age=${session.expires_in ?? 3600}; SameSite=Lax${isHttps ? "; Secure" : ""}`;
+        return session.access_token;
+      }
+    } catch {}
+  }
+
+  // 3. Fallback to browser cookies (dev-mode token or legacy SSR cookie)
+  if (typeof document !== "undefined") {
+    const match = document.cookie.match(/sb-access-token=([^;]+)/);
+    return match ? match[1] : null;
+  }
+
+  return null;
 }
 
 // ── Error Handling ────────────────────────────────────────────────────

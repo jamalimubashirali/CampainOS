@@ -381,3 +381,13 @@ export class MCPBus {
 }
 
 export const mcpBus = new MCPBus();
+
+// Auto-register concrete platform adapters
+import { HubSpotAdapter } from "./adapters/hubspot";
+import { KlaviyoAdapter } from "./adapters/klaviyo";
+import { LinkedInAdapter } from "./adapters/linkedin";
+
+mcpBus.registerAdapter(new HubSpotAdapter());
+mcpBus.registerAdapter(new KlaviyoAdapter());
+mcpBus.registerAdapter(new LinkedInAdapter());
+

@@ -25,7 +25,6 @@ import type { AuthenticatedUser } from "../auth";
  */
 @ApiTags("campaigns")
 @ApiBearerAuth()
-@UseGuards(SupabaseAuthGuard)
 @Controller("campaigns")
 export class CampaignsController {
   constructor(
@@ -35,6 +34,7 @@ export class CampaignsController {
   ) {}
 
   @Post()
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "Create a new campaign from a brief" })
   async create(
     @Body() dto: CreateCampaignDto,
@@ -56,6 +56,7 @@ export class CampaignsController {
   }
 
   @Get()
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "List all campaigns for the current agency" })
   async findAll(@Req() req: Request & { user: AuthenticatedUser }) {
     const user = getAuthUser(req);
@@ -63,6 +64,7 @@ export class CampaignsController {
   }
 
   @Get(":id")
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "Get campaign state by ID" })
   async findOne(
     @Param("id") id: string,
@@ -73,6 +75,7 @@ export class CampaignsController {
   }
 
   @Post(":id/run")
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "Start agent execution for a campaign" })
   async runCampaign(
     @Param("id") id: string,
@@ -107,6 +110,7 @@ export class CampaignsController {
   }
 
   @Sse(":id/stream")
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "SSE stream — live agent progress for a campaign" })
   stream(@Param("id") id: string): Observable<MessageEvent> {
     const campaignState = this.orchestrator.getCampaignState(id);
@@ -129,6 +133,7 @@ export class CampaignsController {
   }
 
   @Post(":id/approve")
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "Human-in-the-loop approval for campaign assets" })
   async approve(
     @Param("id") id: string,
@@ -153,6 +158,7 @@ export class CampaignsController {
   }
 
   @Post(":id/publish")
+  @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "Trigger publishing for approved campaign assets" })
   async publish(
     @Param("id") id: string,
@@ -171,5 +177,30 @@ export class CampaignsController {
     });
 
     return this.campaignsService.publish(id);
+  }
+
+  @Post("webhooks/:platform")
+  @ApiOperation({ summary: "Capture webhook events from HubSpot, Klaviyo, LinkedIn, etc." })
+  async handleWebhook(
+    @Param("platform") platform: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const agencyId = (body.agencyId as string) ?? "00000000-0000-0000-0000-000000000000";
+    const campaignId = body.campaignId as string | undefined;
+
+    this.audit.log({
+      agencyId,
+      action: "integration.connected",
+      resourceType: "integration",
+      resourceId: platform,
+      metadata: { webhookPayload: body, campaignId },
+    });
+
+    return {
+      success: true,
+      received: true,
+      platform,
+      timestamp: new Date().toISOString(),
+    };
   }
 }

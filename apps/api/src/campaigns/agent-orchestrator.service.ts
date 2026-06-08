@@ -21,11 +21,15 @@ import {
   PaidAdsAgent,
   AnalyticsAgent,
   QualityJudgeAgent,
+  PublisherAgent,
+  MemoryAgent,
+  LocalizationAgent,
+  ReportingAgent,
   BaseAgent,
 } from "@campaignos/agents";
 import type { AgentType } from "@campaignos/shared";
 
-// ── Agent Registry (all 10 agents) ────────────────────────────────────
+// ── Agent Registry (all 13 agents) ────────────────────────────────────
 const agentRegistry = new Map<AgentType, BaseAgent>([
   ["strategy", new StrategyAgent()],
   ["research", new ResearchAgent()],
@@ -36,20 +40,27 @@ const agentRegistry = new Map<AgentType, BaseAgent>([
   ["paid_ads", new PaidAdsAgent()],
   ["analytics", new AnalyticsAgent()],
   ["quality_judge", new QualityJudgeAgent()],
+  ["publisher", new PublisherAgent()],
+  ["memory", new MemoryAgent()],
+  ["localization", new LocalizationAgent()],
+  ["reporting", new ReportingAgent()],
 ]);
 
 // Full pipeline order — respects agent dependencies
 const EXECUTION_ORDER: AgentType[] = [
-  "strategy", // 1. Strategy first — everything else depends on it
-  "research", // 2. Research in parallel awareness
-  "copywriter", // 3. Copy based on strategy + research
+  "strategy",          // 1. Strategy first — everything else depends on it
+  "research",          // 2. Research in parallel awareness
+  "copywriter",        // 3. Copy based on strategy + research
   "creative_director", // 4. Creative direction from strategy + copy
-  "seo", // 5. SEO from research + copy
-  "email", // 6. Email sequences from copy + strategy
-  "paid_ads", // 7. Ads from strategy + copy + research
-  "analytics", // 8. Measurement from strategy KPIs
-  "quality_judge", // 9. Quality gate — scores everything
-  // 10. Publisher runs after human approval
+  "seo",               // 5. SEO from research + copy
+  "email",             // 6. Email sequences from copy + strategy
+  "paid_ads",          // 7. Ads from strategy + copy + research
+  "analytics",         // 8. Measurement from strategy KPIs
+  "localization",      // 9. Adapt campaign assets for target locale
+  "quality_judge",     // 10. Quality gate — scores everything
+  "publisher",         // 11. Publisher runs after human approval
+  "reporting",         // 12. Generates campaign outcomes report
+  "memory",            // 13. Memory consolidation node
 ];
 
 // ── Progress Event ────────────────────────────────────────────────────
@@ -154,11 +165,23 @@ export class AgentOrchestratorService {
     state.requiresHumanApproval = false;
 
     if (approved) {
-      // Resume with Publisher agent
       this.logger.log(
-        `Campaign ${campaignId} approved — running Publisher agent`,
+        `Campaign ${campaignId} approved — resuming remaining agents (Publisher, Reporting, Memory)`,
       );
-      // Publisher would be triggered here
+      
+      let subject = this.progressSubjects.get(campaignId);
+      if (!subject) {
+        subject = new Subject<AgentProgressEvent>();
+        this.progressSubjects.set(campaignId, subject);
+      }
+
+      void this.executeAgentLoop(campaignId, subject).catch((err) => {
+        this.logger.error(`Campaign ${campaignId} fatal error on resume: ${err}`);
+      });
+    } else {
+      state.campaignStatus = "failed";
+      this.campaignStates.set(campaignId, state);
+      this.logger.log(`Campaign ${campaignId} rejected by human review`);
     }
   }
 
@@ -171,6 +194,11 @@ export class AgentOrchestratorService {
     let state = this.campaignStates.get(campaignId)!;
 
     for (const agentType of EXECUTION_ORDER) {
+      // Skip completed agents to allow resumeability
+      if (state.completedAgents.includes(agentType)) {
+        continue;
+      }
+
       const agent = agentRegistry.get(agentType);
       if (!agent) {
         this.logger.warn(`No agent implementation for: ${agentType}`);
@@ -223,6 +251,12 @@ export class AgentOrchestratorService {
         });
         break;
       }
+    }
+
+    // Mark campaign as live if all agents finished and no failure
+    if (state.completedAgents.includes("memory") && state.failedAgents.length === 0) {
+      state.campaignStatus = "live";
+      this.campaignStates.set(campaignId, state);
     }
 
     subject.complete();

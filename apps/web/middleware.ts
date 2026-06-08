@@ -70,10 +70,22 @@ export async function middleware(request: NextRequest) {
   }
 
   // ── Legacy cookie support for API client ───────────────────────────
-  // The API client reads `sb-access-token` from document.cookie
+  // The API client reads `sb-access-token` from document.cookie/cookies()
   const { data: { session } } = await supabase.auth.getSession();
   if (session?.access_token) {
     supabaseResponse.headers.set("x-access-token", session.access_token);
+    
+    // Sync the cookie to both response (for browser) and request (for SSR rendering in the same request)
+    supabaseResponse.cookies.set("sb-access-token", session.access_token, {
+      path: "/",
+      maxAge: session.expires_in,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+    });
+    request.cookies.set("sb-access-token", session.access_token);
+  } else {
+    supabaseResponse.cookies.delete("sb-access-token");
+    request.cookies.delete("sb-access-token");
   }
 
   return supabaseResponse;
