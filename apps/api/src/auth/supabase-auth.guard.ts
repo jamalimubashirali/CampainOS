@@ -58,6 +58,28 @@ export class SupabaseAuthGuard implements CanActivate {
         throw new UnauthorizedException("Invalid access token");
       }
 
+      // Ensure the agency row exists in the 'agencies' table to prevent foreign key violations downstream
+      const agencyId = data.user.app_metadata?.agency_id ?? data.user.id;
+      try {
+        const { data: agencyExists, error: agencyError } = await supabase
+          .from("agencies")
+          .select("id")
+          .eq("id", agencyId)
+          .maybeSingle();
+
+        if (!agencyExists && !agencyError) {
+          const agencyName = data.user.user_metadata?.agency_name ?? `${data.user.email?.split("@")[0]}'s Agency`;
+          await supabase.from("agencies").insert({
+            id: agencyId,
+            name: agencyName,
+            plan_tier: "starter",
+          });
+          this.logger.log(`Created missing agency record for ID ${agencyId}`);
+        }
+      } catch (agencyDbError) {
+        this.logger.error("Failed to verify/create agency record", agencyDbError);
+      }
+
       // Attach user to request for downstream use
       request.user = {
         id: data.user.id,
@@ -65,7 +87,7 @@ export class SupabaseAuthGuard implements CanActivate {
         role: data.user.app_metadata?.role ?? "campaign_manager",
         // agencyId from app_metadata, or fall back to the user's own ID
         // (new users are their own "agency" until assigned)
-        agencyId: data.user.app_metadata?.agency_id ?? data.user.id,
+        agencyId,
       };
 
       return true;
