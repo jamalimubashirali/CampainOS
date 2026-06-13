@@ -32,6 +32,9 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(["debug", "info", "warn", "error", "fatal"])
     .default("info"),
+  ENCRYPTION_KEY: z
+    .string()
+    .length(64, "ENCRYPTION_KEY must be a 64-character hex string"),
 
   // ── Optional: Feature Integrations ──
   JINA_API_KEY: z.string().optional(),

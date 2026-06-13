@@ -18,8 +18,8 @@ import {
   Activity,
   Clock,
 } from "lucide-react";
-import { billingApi, auditApi } from "@/lib/api";
-import type { PlanInfo, SubscriptionInfo, AuditEntry } from "@/lib/api";
+import { billingApi, auditApi, agenciesApi } from "@/lib/api";
+import type { PlanInfo, SubscriptionInfo, AuditEntry, Agency } from "@/lib/api";
 
 type Tab = "profile" | "billing" | "security" | "whitelabel";
 
@@ -74,25 +74,59 @@ export default function SettingsPage() {
   const [subscription, setSubscription] = useState<SubscriptionInfo | null>(
     null,
   );
+  const [agency, setAgency] = useState<Agency | null>(null);
   const [loading, setLoading] = useState(true);
   const [upgrading, setUpgrading] = useState<string | null>(null);
 
+  // Profile Form States
+  const [profileName, setProfileName] = useState("");
+  const [profileWebsite, setProfileWebsite] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+
+  // White-Label Form States
+  const [customDomain, setCustomDomain] = useState("");
+  const [accentColor, setAccentColor] = useState("#6B4EFF");
+  const [senderName, setSenderName] = useState("");
+  const [useAgencyLogo, setUseAgencyLogo] = useState(true);
+  const [hideBranding, setHideBranding] = useState(true);
+  const [allowClientApproval, setAllowClientApproval] = useState(true);
+
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [savingWhiteLabel, setSavingWhiteLabel] = useState(false);
+
   useEffect(() => {
-    async function loadBilling() {
+    async function loadBillingAndAgency() {
       try {
-        const [plansData, subData] = await Promise.allSettled([
+        const [plansData, subData, agencyData] = await Promise.allSettled([
           billingApi.plans(),
           billingApi.subscription(),
+          agenciesApi.getMe(),
         ]);
         if (plansData.status === "fulfilled") setPlans(plansData.value);
         if (subData.status === "fulfilled") setSubscription(subData.value);
+        if (agencyData.status === "fulfilled") {
+          const ag = agencyData.value;
+          setAgency(ag);
+          setProfileName(ag.name || "");
+          const conf = ag.whiteLabelConfig || {};
+          setProfileWebsite((conf.website as string) || "");
+          setProfileEmail((conf.contactEmail as string) || "");
+          setCustomDomain((conf.customDomain as string) || "");
+          setAccentColor((conf.accentColor as string) || "#6B4EFF");
+          setSenderName((conf.senderName as string) || "");
+          
+          const flags = (conf.flags as Record<string, boolean>) || {};
+          setUseAgencyLogo(flags.useAgencyLogo ?? true);
+          setHideBranding(flags.hideBranding ?? true);
+          setAllowClientApproval(flags.allowClientApproval ?? true);
+        }
       } catch {
         // API may not be available — use fallback data
       } finally {
         setLoading(false);
       }
     }
-    loadBilling();
+    loadBillingAndAgency();
   }, []);
 
   const handleUpgrade = async (plan: string) => {
@@ -106,6 +140,55 @@ export default function SettingsPage() {
       // Checkout failed
     } finally {
       setUpgrading(null);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const updated = await agenciesApi.updateMe({
+        name: profileName,
+        whiteLabelConfig: {
+          ...(agency?.whiteLabelConfig || {}),
+          website: profileWebsite,
+          contactEmail: profileEmail,
+        },
+      });
+      setAgency(updated);
+      alert("Agency profile updated successfully!");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to update agency profile.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSaveWhiteLabel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingWhiteLabel(true);
+    try {
+      const updated = await agenciesApi.updateMe({
+        whiteLabelConfig: {
+          ...(agency?.whiteLabelConfig || {}),
+          customDomain,
+          accentColor,
+          senderName,
+          flags: {
+            useAgencyLogo,
+            hideBranding,
+            allowClientApproval,
+          },
+        },
+      });
+      setAgency(updated);
+      alert("White-label configurations saved successfully!");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to save white-label configurations.");
+    } finally {
+      setSavingWhiteLabel(false);
     }
   };
 
@@ -396,7 +479,7 @@ export default function SettingsPage() {
 
       {/* ── PROFILE TAB ─────────────────────────────────────────── */}
       {activeTab === "profile" && (
-        <div className="card-surface p-6 max-w-xl">
+        <form onSubmit={handleSaveProfile} className="card-surface p-6 max-w-xl">
           <div className="flex items-center gap-3 mb-6">
             <Building2 className="h-5 w-5 text-voltage" />
             <h3 className="text-base font-semibold">Agency Profile</h3>
@@ -407,7 +490,9 @@ export default function SettingsPage() {
                 Agency Name
               </label>
               <input
-                defaultValue="Acme Marketing"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                required
                 className="mt-1 flex h-10 w-full rounded-lg border border-voltage/15 bg-ink-surface px-4 text-sm text-platinum focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all"
               />
             </div>
@@ -416,7 +501,8 @@ export default function SettingsPage() {
                 Website
               </label>
               <input
-                defaultValue="https://acmemarketing.com"
+                value={profileWebsite}
+                onChange={(e) => setProfileWebsite(e.target.value)}
                 className="mt-1 flex h-10 w-full rounded-lg border border-voltage/15 bg-ink-surface px-4 text-sm text-platinum focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all"
               />
             </div>
@@ -425,17 +511,24 @@ export default function SettingsPage() {
                 Contact Email
               </label>
               <input
-                defaultValue="team@acmemarketing.com"
+                type="email"
+                value={profileEmail}
+                onChange={(e) => setProfileEmail(e.target.value)}
                 className="mt-1 flex h-10 w-full rounded-lg border border-voltage/15 bg-ink-surface px-4 text-sm text-platinum focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all"
               />
             </div>
             <div className="flex justify-end pt-2">
-              <button className="rounded-lg bg-voltage px-5 py-2 text-sm font-medium text-white transition-all hover:bg-voltage-hover hover:shadow-lg hover:shadow-voltage/20">
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="rounded-lg bg-voltage px-5 py-2 text-sm font-medium text-white transition-all hover:bg-voltage-hover hover:shadow-lg hover:shadow-voltage/20 disabled:opacity-50 flex items-center gap-2"
+              >
+                {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Save Changes
               </button>
             </div>
           </div>
-        </div>
+        </form>
       )}
 
       {/* ── SECURITY TAB ────────────────────────────────────────── */}
@@ -443,7 +536,7 @@ export default function SettingsPage() {
 
       {/* ── WHITE LABEL TAB ─────────────────────────────────────── */}
       {activeTab === "whitelabel" && (
-        <div className="card-surface p-6 border-voltage/20 bg-voltage/5">
+        <form onSubmit={handleSaveWhiteLabel} className="card-surface p-6 border-voltage/20 bg-voltage/5">
           <div className="flex items-center gap-3 mb-6">
             <div className="flex h-8 w-8 items-center justify-center rounded bg-voltage/20">
               <Crown className="h-4 w-4 text-voltage" />
@@ -469,7 +562,9 @@ export default function SettingsPage() {
                     https://
                   </span>
                   <input
-                    defaultValue="client.acmemarketing.app"
+                    value={customDomain}
+                    onChange={(e) => setCustomDomain(e.target.value)}
+                    placeholder="client.agency.com"
                     className="flex h-10 w-full rounded-r-lg border border-voltage/15 bg-ink-surface px-3 text-sm text-platinum focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all"
                   />
                 </div>
@@ -481,11 +576,13 @@ export default function SettingsPage() {
                 <div className="mt-1 flex items-center gap-3">
                   <input
                     type="color"
-                    defaultValue="#6B4EFF"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
                     className="h-10 w-10 cursor-pointer rounded border border-voltage/15 bg-transparent p-0.5"
                   />
                   <input
-                    defaultValue="#6B4EFF"
+                    value={accentColor}
+                    onChange={(e) => setAccentColor(e.target.value)}
                     className="flex h-10 w-full rounded-lg border border-voltage/15 bg-ink-surface px-3 text-sm text-platinum uppercase focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all font-mono"
                   />
                 </div>
@@ -495,7 +592,8 @@ export default function SettingsPage() {
                   Sender Name (Email Auth)
                 </label>
                 <input
-                  defaultValue="Acme Marketing AI"
+                  value={senderName}
+                  onChange={(e) => setSenderName(e.target.value)}
                   className="mt-1 flex h-10 w-full rounded-lg border border-voltage/15 bg-ink-surface px-3 text-sm text-platinum focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all"
                 />
               </div>
@@ -503,31 +601,47 @@ export default function SettingsPage() {
 
             <div className="space-y-4">
               <h4 className="text-sm font-medium">Feature Flags</h4>
-              {[
-                "Client-facing reports use Agency logo",
-                "Hide all CampaignOS branding",
-                "Allow clients to approve Strategy",
-              ].map((flag) => (
-                <label
-                  key={flag}
-                  className="flex items-center gap-3 cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    defaultChecked
-                    className="h-4 w-4 rounded border-voltage/15 bg-ink-surface text-voltage focus:ring-voltage"
-                  />
-                  <span className="text-sm">{flag}</span>
-                </label>
-              ))}
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useAgencyLogo}
+                  onChange={(e) => setUseAgencyLogo(e.target.checked)}
+                  className="h-4 w-4 rounded border-voltage/15 bg-ink-surface text-voltage focus:ring-voltage"
+                />
+                <span className="text-sm">Client-facing reports use Agency logo</span>
+              </label>
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hideBranding}
+                  onChange={(e) => setHideBranding(e.target.checked)}
+                  className="h-4 w-4 rounded border-voltage/15 bg-ink-surface text-voltage focus:ring-voltage"
+                />
+                <span className="text-sm">Hide all CampaignOS branding</span>
+              </label>
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allowClientApproval}
+                  onChange={(e) => setAllowClientApproval(e.target.checked)}
+                  className="h-4 w-4 rounded border-voltage/15 bg-ink-surface text-voltage focus:ring-voltage"
+                />
+                <span className="text-sm">Allow clients to approve Strategy</span>
+              </label>
+              
               <div className="pt-4 flex justify-end">
-                <button className="rounded-lg bg-voltage px-5 py-2 text-sm font-medium text-white transition-all hover:bg-voltage-hover hover:shadow-lg hover:shadow-voltage/20">
+                <button
+                  type="submit"
+                  disabled={savingWhiteLabel}
+                  className="rounded-lg bg-voltage px-5 py-2 text-sm font-medium text-white transition-all hover:bg-voltage-hover hover:shadow-lg hover:shadow-voltage/20 disabled:opacity-50 flex items-center gap-2"
+                >
+                  {savingWhiteLabel && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Save Configurations
                 </button>
               </div>
             </div>
           </div>
-        </div>
+        </form>
       )}
     </div>
   );

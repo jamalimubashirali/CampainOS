@@ -3,6 +3,8 @@
 -- All entries are INSERT-only (no updates, no deletes).
 -- ============================================================
 
+-- migrate:up
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id            UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   agency_id     UUID NOT NULL REFERENCES agencies(id) ON DELETE CASCADE,
@@ -44,3 +46,7 @@ CREATE POLICY audit_log_no_delete ON audit_log
   USING (false);
 
 COMMENT ON TABLE audit_log IS 'Immutable, append-only audit trail for all system actions';
+
+-- migrate:down
+DROP TABLE IF EXISTS audit_log CASCADE;
+

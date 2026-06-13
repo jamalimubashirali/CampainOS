@@ -8,13 +8,15 @@
 --   All user-facing queries run with anon/user key → RLS enforced.
 -- =========================================================================
 
+-- migrate:up
+
 -- ─────────────────────────────────────────────────────────────
 -- HELPER: A stable function that resolves the agency_id for the
 -- currently authenticated Supabase user from user_metadata.
 -- auth.users has a metadata JSONB column where we store agency_id
 -- at signup. This avoids a join on every policy check.
 -- ─────────────────────────────────────────────────────────────
-CREATE OR REPLACE FUNCTION auth.agency_id()
+CREATE OR REPLACE FUNCTION public.agency_id()
 RETURNS UUID
 LANGUAGE sql
 STABLE
@@ -41,8 +43,8 @@ DROP POLICY IF EXISTS "agencies_isolation" ON agencies;
 CREATE POLICY "agencies_own_row"
   ON agencies
   FOR ALL
-  USING (id = auth.agency_id())
-  WITH CHECK (id = auth.agency_id());
+  USING (id = public.agency_id())
+  WITH CHECK (id = public.agency_id());
 
 -- ─────────────────────────────────────────────────────────────
 -- 2. CLIENTS
@@ -53,8 +55,8 @@ DROP POLICY IF EXISTS "clients_agency_isolation" ON clients;
 CREATE POLICY "clients_agency_isolation"
   ON clients
   FOR ALL
-  USING (agency_id = auth.agency_id())
-  WITH CHECK (agency_id = auth.agency_id());
+  USING (agency_id = public.agency_id())
+  WITH CHECK (agency_id = public.agency_id());
 
 -- ─────────────────────────────────────────────────────────────
 -- 3. CAMPAIGNS
@@ -70,14 +72,14 @@ CREATE POLICY "campaigns_client_isolation"
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = campaigns.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = campaigns.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   );
 
@@ -95,7 +97,7 @@ CREATE POLICY "campaign_tasks_isolation"
       SELECT 1 FROM campaigns ca
       JOIN clients c ON c.id = ca.client_id
       WHERE ca.id = campaign_tasks.campaign_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   )
   WITH CHECK (
@@ -103,7 +105,7 @@ CREATE POLICY "campaign_tasks_isolation"
       SELECT 1 FROM campaigns ca
       JOIN clients c ON c.id = ca.client_id
       WHERE ca.id = campaign_tasks.campaign_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   );
 
@@ -120,14 +122,14 @@ CREATE POLICY "memory_episodic_client_isolation"
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = memory_episodic.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = memory_episodic.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   );
 
@@ -143,14 +145,14 @@ CREATE POLICY "memory_semantic_client_isolation"
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = memory_semantic.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = memory_semantic.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   );
 
@@ -169,11 +171,11 @@ CREATE POLICY "memory_procedural_read"
   FOR SELECT
   USING (
     scope = 'platform'
-    OR (scope = 'agency'  AND scope_id = auth.agency_id())
+    OR (scope = 'agency'  AND scope_id = public.agency_id())
     OR (scope = 'client'  AND EXISTS (
           SELECT 1 FROM clients c
           WHERE c.id = memory_procedural.scope_id
-            AND c.agency_id = auth.agency_id()
+            AND c.agency_id = public.agency_id()
         ))
   );
 
@@ -181,11 +183,11 @@ CREATE POLICY "memory_procedural_write"
   ON memory_procedural
   FOR INSERT
   WITH CHECK (
-    (scope = 'agency'  AND scope_id = auth.agency_id())
+    (scope = 'agency'  AND scope_id = public.agency_id())
     OR (scope = 'client'  AND EXISTS (
           SELECT 1 FROM clients c
           WHERE c.id = memory_procedural.scope_id
-            AND c.agency_id = auth.agency_id()
+            AND c.agency_id = public.agency_id()
         ))
     -- platform scope is managed by service-role only
   );
@@ -202,14 +204,14 @@ CREATE POLICY "assets_client_isolation"
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = assets.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = assets.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   );
 
@@ -226,14 +228,14 @@ CREATE POLICY "integrations_client_isolation"
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = integrations.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   )
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM clients c
       WHERE c.id = integrations.client_id
-        AND c.agency_id = auth.agency_id()
+        AND c.agency_id = public.agency_id()
     )
   );
 
@@ -258,8 +260,8 @@ DROP POLICY IF EXISTS "usage_events_agency_isolation" ON usage_events;
 CREATE POLICY "usage_events_agency_isolation"
   ON usage_events
   FOR ALL
-  USING (agency_id = auth.agency_id())
-  WITH CHECK (agency_id = auth.agency_id());
+  USING (agency_id = public.agency_id())
+  WITH CHECK (agency_id = public.agency_id());
 
 -- ─────────────────────────────────────────────────────────────
 -- VERIFICATION COMMENT
@@ -281,3 +283,19 @@ CREATE POLICY "usage_events_agency_isolation"
 -- ---------------------|--------------------------------------------
 -- Service-role key     | Bypasses ALL of the above (agents & API)
 -- ─────────────────────────────────────────────────────────────
+
+-- migrate:down
+DROP POLICY IF EXISTS "agencies_own_row" ON agencies;
+DROP POLICY IF EXISTS "clients_agency_isolation" ON clients;
+DROP POLICY IF EXISTS "campaigns_client_isolation" ON campaigns;
+DROP POLICY IF EXISTS "campaign_tasks_isolation" ON campaign_tasks;
+DROP POLICY IF EXISTS "memory_episodic_client_isolation" ON memory_episodic;
+DROP POLICY IF EXISTS "memory_semantic_client_isolation" ON memory_semantic;
+DROP POLICY IF EXISTS "memory_procedural_read" ON memory_procedural;
+DROP POLICY IF EXISTS "memory_procedural_write" ON memory_procedural;
+DROP POLICY IF EXISTS "assets_client_isolation" ON assets;
+DROP POLICY IF EXISTS "integrations_client_isolation" ON integrations;
+DROP POLICY IF EXISTS "knowledge_vault_read_all" ON knowledge_vault;
+DROP POLICY IF EXISTS "usage_events_agency_isolation" ON usage_events;
+DROP FUNCTION IF EXISTS public.agency_id();
+

@@ -4,6 +4,8 @@
 -- Run after 002_vector_search_rpcs.sql
 -- =========================================
 
+-- migrate:up
+
 -- ──────────────────────────────────────────
 -- SEMANTIC CACHE (eliminates retrieval for repeated/similar queries)
 -- ──────────────────────────────────────────
@@ -167,3 +169,18 @@ BEGIN
   LIMIT 1;
 END;
 $$;
+
+-- migrate:down
+DROP TABLE IF EXISTS semantic_cache CASCADE;
+DROP FUNCTION IF EXISTS match_semantic_cache(vector, uuid, float) CASCADE;
+DROP FUNCTION IF EXISTS match_hybrid_knowledge_vault(text, vector, int, uuid, text, int) CASCADE;
+DROP FUNCTION IF EXISTS knowledge_vault_tsv_trigger() CASCADE;
+ALTER TABLE knowledge_vault 
+  DROP COLUMN IF EXISTS tsv,
+  DROP COLUMN IF EXISTS client_id,
+  DROP COLUMN IF EXISTS source_type,
+  DROP COLUMN IF EXISTS parent_content,
+  DROP COLUMN IF EXISTS chunk_type,
+  DROP COLUMN IF EXISTS parent_chunk_id,
+  DROP COLUMN IF EXISTS metadata;
+

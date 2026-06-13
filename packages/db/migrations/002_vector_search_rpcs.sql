@@ -1,6 +1,8 @@
 -- Supabase RPC functions for vector similarity search
 -- Run after 001_initial.sql
 
+-- migrate:up
+
 -- ── Match memory_episodic ─────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION match_memory_episodic(
   query_embedding vector(1536),
@@ -124,3 +126,10 @@ BEGIN
   LIMIT match_count;
 END;
 $$;
+
+-- migrate:down
+DROP FUNCTION IF EXISTS match_knowledge_vault(vector, int, uuid);
+DROP FUNCTION IF EXISTS match_memory_procedural(vector, int, uuid);
+DROP FUNCTION IF EXISTS match_memory_semantic(vector, int, uuid);
+DROP FUNCTION IF EXISTS match_memory_episodic(vector, int, uuid);
+

@@ -8,6 +8,8 @@
 -- AUDIT LOG TABLE
 -- Every row is INSERT-only. No UPDATE or DELETE via RLS.
 -- ─────────────────────────────────────────────────────────────
+-- migrate:up
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id            UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
   agency_id     UUID        REFERENCES agencies(id) ON DELETE SET NULL,
@@ -36,7 +38,7 @@ ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "audit_logs_agency_read"
   ON audit_logs
   FOR SELECT
-  USING (agency_id = auth.agency_id());
+  USING (agency_id = public.agency_id());
 
 -- INSERT is allowed only from service-role (agents/API).
 -- No UPDATE or DELETE policy = INSERT-only for service-role callers.
@@ -81,3 +83,7 @@ CREATE POLICY "audit_logs_agency_read"
 --     WHERE created_at < NOW() - INTERVAL '3 years';
 --   $$
 -- );
+
+-- migrate:down
+DROP TABLE IF EXISTS audit_logs CASCADE;
+

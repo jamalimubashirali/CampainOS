@@ -113,7 +113,7 @@ export class CampaignsController {
   @UseGuards(SupabaseAuthGuard)
   @ApiOperation({ summary: "SSE stream — live agent progress for a campaign" })
   stream(@Param("id") id: string): Observable<MessageEvent> {
-    const campaignState = this.orchestrator.getCampaignState(id);
+    const campaignState = this.orchestrator.getCampaignStateSync(id);
     if (campaignState) {
       return this.orchestrator.getProgressStream(id);
     }

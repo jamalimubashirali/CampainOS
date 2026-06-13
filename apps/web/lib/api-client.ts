@@ -29,6 +29,7 @@ export interface Campaign {
     timeline?: string;
   };
   createdAt: string;
+  assets?: Asset[];
 }
 
 export interface CreateCampaignPayload {
@@ -280,6 +281,16 @@ export const billingApi = {
 };
 
 // ── Clients API ───────────────────────────────────────────────────────
+export interface Asset {
+  id: string;
+  campaignId?: string;
+  type: 'copy' | 'image' | 'video_script' | 'report' | 'email' | 'ad_creative';
+  contentText?: string;
+  contentUrl?: string;
+  metadata?: Record<string, any>;
+  createdAt: string;
+}
+
 export interface Client {
   id: string;
   name: string;
@@ -322,6 +333,32 @@ export const clientsApi = {
   /** Delete a client. */
   delete: (id: string) =>
     apiFetch<void>(`/clients/${id}`, { method: "DELETE" }),
+
+  /** Get public client details and campaigns by domain (no auth token required). */
+  getByDomain: (domain: string) => {
+    const cleanDomain = domain
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .replace(/\/$/, "");
+    return apiFetch<{
+      client: Client;
+      agency: { id: string; name: string; whiteLabelConfig: Record<string, unknown> };
+      campaigns: Campaign[];
+      assets: Asset[];
+    }>(`/clients/public/by-domain/${encodeURIComponent(cleanDomain)}`);
+  },
+
+  /** Publicly approve/reject campaign assets (no auth token required). */
+  publicApprove: (
+    campaignId: string,
+    action: "approve" | "reject",
+    feedback?: string,
+    assetIds?: string[],
+  ) =>
+    apiFetch<{ status: string }>(`/clients/public/campaigns/${campaignId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ action, feedback, assetIds: assetIds || [] }),
+    }),
 };
 
 // ── Audit API ─────────────────────────────────────────────────────────
@@ -339,4 +376,92 @@ export interface AuditEntry {
 export const auditApi = {
   /** Get recent audit log entries for the current agency. */
   list: () => apiFetch<AuditEntry[]>("/billing/audit"),
+};
+
+// ── Agencies API ──────────────────────────────────────────────────────
+export interface Agency {
+  id: string;
+  name: string;
+  planTier: string;
+  whiteLabelConfig: Record<string, unknown>;
+  stripeCustomerId?: string | null;
+  stripeSubscriptionId?: string | null;
+  createdAt: string;
+}
+
+export const agenciesApi = {
+  /** Get current agency details */
+  getMe: () => apiFetch<Agency>("/agencies/me"),
+
+  /** Update current agency details */
+  updateMe: (payload: { name?: string; whiteLabelConfig?: Record<string, unknown> }) =>
+    apiFetch<Agency>("/agencies/me", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+};
+
+// ── Memory API ────────────────────────────────────────────────────────
+export interface MemoryStats {
+  episodic: number;
+  semantic: number;
+  procedural: number;
+  knowledgeVault: number;
+}
+
+export interface MemoryLog {
+  id: string;
+  clientName: string;
+  campaignId?: string;
+  eventType: string;
+  content: string;
+  agentId?: string;
+  createdAt: string;
+}
+
+export const memoryApi = {
+  /** Get count stats for episodic, semantic, procedural and knowledge vault layers. */
+  getStats: () => apiFetch<MemoryStats>("/memory/stats"),
+
+  /** Get recent episodic memory logs. */
+  getRecent: () => apiFetch<MemoryLog[]>("/memory/recent"),
+};
+
+// ── Integrations API ───────────────────────────────────────────────────
+export interface Integration {
+  id: string;
+  clientId: string;
+  platform: string;
+  scopes: string[];
+  expiresAt: string | null;
+  metadata: Record<string, any>;
+  createdAt: string;
+  connected: boolean;
+}
+
+export const integrationsApi = {
+  /** List all integrations for a client. */
+  list: (clientId: string) =>
+    apiFetch<Integration[]>(`/integrations?clientId=${encodeURIComponent(clientId)}`),
+
+  /** Connect or update platform credentials. */
+  connect: (payload: {
+    clientId: string;
+    platform: string;
+    accessToken: string;
+    refreshToken?: string;
+    expiresAt?: string;
+    metadata?: Record<string, any>;
+  }) =>
+    apiFetch<Integration>("/integrations/connect", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  /** Disconnect platform credentials. */
+  disconnect: (clientId: string, platform: string) =>
+    apiFetch<void>("/integrations/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ clientId, platform }),
+    }),
 };

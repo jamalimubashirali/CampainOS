@@ -30,6 +30,7 @@
     "class-transformer": "^0.5.0",
     "class-validator": "^0.14.0",
     "nestjs-pino": "^4.2.0",
+    "pg": "^8.21.0",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
     "reflect-metadata": "^0.2.0",

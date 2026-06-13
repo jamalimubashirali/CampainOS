@@ -9,6 +9,10 @@ import { AuditModule } from "./audit/audit.module";
 import { HealthModule } from "./health/health.module";
 import { BillingModule } from "./billing/billing.module";
 import { SupabaseModule } from "./supabase/supabase.module";
+import { AgenciesModule } from "./agencies/agencies.module";
+import { MemoryModule } from "./memory/memory.module";
+import { IntegrationsModule } from "./integrations/integrations.module";
+import { SupabaseAuthGuard } from "./auth";
 
 @Module({
   imports: [
@@ -53,8 +57,12 @@ import { SupabaseModule } from "./supabase/supabase.module";
     CampaignsModule,
     ClientsModule,
     BillingModule,
+    AgenciesModule,
+    MemoryModule,
+    IntegrationsModule,
   ],
   providers: [
+    SupabaseAuthGuard,
     // Apply ThrottlerGuard globally — routes can override with @SkipThrottle()
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],

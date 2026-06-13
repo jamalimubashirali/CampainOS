@@ -44,3 +44,4 @@ export function createBrowserClient(): SupabaseClient<Database> {
 }
 
 export type TypedSupabaseClient = SupabaseClient<Database>;
+export * from "./crypto";

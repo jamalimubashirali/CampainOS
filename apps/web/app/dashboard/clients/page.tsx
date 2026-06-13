@@ -17,59 +17,7 @@ import {
 import { clientsApi } from "@/lib/api";
 import type { Client, CreateClientPayload } from "@/lib/api";
 
-// Fallback data for when the API is unavailable
-const FALLBACK_CLIENTS: Client[] = [
-  {
-    id: "1",
-    name: "TechCorp",
-    industry: "SaaS",
-    website: "techcorp.io",
-    contactEmail: "hello@techcorp.io",
-    campaigns: 4,
-    status: "active",
-    createdAt: "2026-01-15T00:00:00Z",
-  },
-  {
-    id: "2",
-    name: "InnovateLabs",
-    industry: "AI/ML",
-    website: "innovatelabs.ai",
-    contactEmail: "team@innovatelabs.ai",
-    campaigns: 2,
-    status: "active",
-    createdAt: "2026-02-20T00:00:00Z",
-  },
-  {
-    id: "3",
-    name: "RetailMax",
-    industry: "E-Commerce",
-    website: "retailmax.com",
-    contactEmail: "marketing@retailmax.com",
-    campaigns: 3,
-    status: "active",
-    createdAt: "2026-03-01T00:00:00Z",
-  },
-  {
-    id: "4",
-    name: "ConsultPro",
-    industry: "Consulting",
-    website: "consultpro.co",
-    contactEmail: "info@consultpro.co",
-    campaigns: 1,
-    status: "active",
-    createdAt: "2026-03-15T00:00:00Z",
-  },
-  {
-    id: "5",
-    name: "GrowthCo",
-    industry: "FinTech",
-    website: "growthco.com",
-    contactEmail: "team@growthco.com",
-    campaigns: 2,
-    status: "active",
-    createdAt: "2026-04-01T00:00:00Z",
-  },
-];
+
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
@@ -88,9 +36,9 @@ export default function ClientsPage() {
     try {
       const data = await clientsApi.list();
       setClients(data);
-    } catch {
-      // API not available — use fallback data
-      setClients(FALLBACK_CLIENTS);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to load clients. Please check your connection.");
     } finally {
       setLoading(false);
     }
@@ -108,18 +56,9 @@ export default function ClientsPage() {
       setClients((prev) => [created, ...prev]);
       setShowModal(false);
       setNewClient({ name: "", industry: "", website: "", contactEmail: "" });
-    } catch {
-      // If API fails, add locally with a temp ID
-      const tempClient: Client = {
-        id: crypto.randomUUID(),
-        ...newClient,
-        campaigns: 0,
-        status: "active",
-        createdAt: new Date().toISOString(),
-      };
-      setClients((prev) => [tempClient, ...prev]);
-      setShowModal(false);
-      setNewClient({ name: "", industry: "", website: "", contactEmail: "" });
+    } catch (err) {
+      console.error(err);
+      alert("Failed to create client. Please try again.");
     } finally {
       setCreating(false);
     }
@@ -128,10 +67,11 @@ export default function ClientsPage() {
   const handleDelete = async (id: string) => {
     try {
       await clientsApi.delete(id);
-    } catch {
-      // API may not be available
+      setClients((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete client.");
     }
-    setClients((prev) => prev.filter((c) => c.id !== id));
   };
 
   const filtered = clients.filter(

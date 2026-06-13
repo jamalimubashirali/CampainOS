@@ -12,6 +12,7 @@ export interface CampaignRecord {
   status: CampaignStatus;
   brief: Record<string, unknown>;
   createdAt: string;
+  assets?: any[];
 }
 
 function dbRowToRecord(row: DbCampaign): CampaignRecord {
@@ -28,20 +29,20 @@ function dbRowToRecord(row: DbCampaign): CampaignRecord {
 /**
  * Campaign service — manages campaign lifecycle.
  * All queries are scoped to `agencyId` for tenant isolation.
- * Persists to Supabase when credentials are available,
- * falls back to in-memory storage for local dev without a DB.
+ * Persists directly to Supabase with no in-memory fallbacks.
  */
 @Injectable()
 export class CampaignsService {
   private readonly logger = new Logger(CampaignsService.name);
 
-  // In-memory fallback store
-  private readonly inMemory = new Map<string, CampaignRecord>();
-
   constructor(private readonly supabase: SupabaseService) {}
 
   private get db() {
-    return this.supabase.client;
+    const client = this.supabase.client;
+    if (!client) {
+      throw new Error("Supabase database client is not initialized");
+    }
+    return client;
   }
 
   // ─── Create ──────────────────────────────────────────────────────────
@@ -55,90 +56,96 @@ export class CampaignsService {
       timeline: dto.timeline,
     };
 
-    if (this.db) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (this.db as any)
-        .from("campaigns")
-        .insert({
-          client_id: dto.clientId,
-          agency_id: agencyId,
-          status: "draft",
-          brief,
-          strategy_snapshot: null,
-          total_tokens_used: 0,
-          total_cost_usd: 0,
-          completed_at: null,
-        })
-        .select()
-        .single();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (this.db as any)
+      .from("campaigns")
+      .insert({
+        client_id: dto.clientId,
+        agency_id: agencyId,
+        status: "draft",
+        brief,
+        strategy_snapshot: null,
+        total_tokens_used: 0,
+        total_cost_usd: 0,
+        completed_at: null,
+      })
+      .select()
+      .single();
 
-      if (error) {
-        this.logger.error("Supabase insert failed, using in-memory", error);
-      } else if (data) {
-        const record = dbRowToRecord(data);
-        this.logger.log(`Campaign created in Supabase: ${record.id}`);
-        return record;
-      }
+    if (error) {
+      this.logger.error("Supabase insert failed", error);
+      throw error;
     }
 
-    // Fallback
-    const id = crypto.randomUUID();
-    const record: CampaignRecord = {
-      id,
-      clientId: dto.clientId,
-      agencyId,
-      status: "draft",
-      brief,
-      createdAt: new Date().toISOString(),
-    };
-    this.inMemory.set(id, record);
-    this.logger.log(`Campaign created in-memory: ${id}`);
+    const record = dbRowToRecord(data);
+    this.logger.log(`Campaign created in Supabase: ${record.id}`);
     return record;
   }
 
   // ─── List ────────────────────────────────────────────────────────────
 
   async findAll(agencyId: string): Promise<CampaignRecord[]> {
-    if (this.db) {
-      const { data, error } = await this.db
-        .from("campaigns")
-        .select("*")
-        .eq("agency_id", agencyId)
-        .order("created_at", { ascending: false });
+    const { data, error } = await (this.db as any)
+      .from("campaigns")
+      .select("*")
+      .eq("agency_id", agencyId)
+      .order("created_at", { ascending: false });
 
-      if (!error && data) {
-        return data.map(dbRowToRecord);
-      }
-      this.logger.error("Supabase select failed, falling back", error);
+    if (error) {
+      this.logger.error("Supabase select failed", error);
+      throw error;
     }
 
-    // In-memory: filter by agencyId
-    return Array.from(this.inMemory.values()).filter(
-      (c) => c.agencyId === agencyId,
-    );
+    return (data ?? []).map(dbRowToRecord);
   }
 
   // ─── Get One ─────────────────────────────────────────────────────────
 
   async findOne(id: string, agencyId: string): Promise<CampaignRecord> {
-    if (this.db) {
-      const { data, error } = await this.db
-        .from("campaigns")
-        .select("*")
-        .eq("id", id)
-        .eq("agency_id", agencyId)
-        .single();
+    const { data, error } = await (this.db as any)
+      .from("campaigns")
+      .select("*")
+      .eq("id", id)
+      .eq("agency_id", agencyId)
+      .single();
 
-      if (!error && data) {
-        return dbRowToRecord(data);
-      }
-    }
-
-    const campaign = this.inMemory.get(id);
-    if (!campaign || campaign.agencyId !== agencyId) {
+    if (error || !data) {
+      this.logger.error(`Campaign ${id} not found: ${error?.message}`);
       throw new NotFoundException(`Campaign ${id} not found`);
     }
-    return campaign;
+
+    const { data: assets } = await (this.db as any)
+      .from("assets")
+      .select("*")
+      .eq("campaign_id", id);
+
+    const record = dbRowToRecord(data);
+    record.assets = assets || [];
+    return record;
+  }
+
+  // ─── Get One Public (without agency isolation guard) ─────────────────
+
+  async findOnePublic(id: string): Promise<CampaignRecord> {
+    const { data, error } = await (this.db as any)
+      .from("campaigns")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (error || !data) {
+      this.logger.error(`Campaign ${id} not found: ${error?.message}`);
+      throw new NotFoundException(`Campaign ${id} not found`);
+    }
+
+    const { data: assets } = await (this.db as any)
+      .from("assets")
+      .select("*")
+      .eq("campaign_id", id);
+
+    const record = dbRowToRecord(data);
+    record.assets = assets || [];
+    return record;
   }
 
   // ─── Update status helper ─────────────────────────────────────────────
@@ -147,24 +154,20 @@ export class CampaignsService {
     id: string,
     status: CampaignStatus,
   ): Promise<CampaignRecord> {
-    if (this.db) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (this.db as any)
-        .from("campaigns")
-        .update({ status })
-        .eq("id", id)
-        .select()
-        .single();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (this.db as any)
+      .from("campaigns")
+      .update({ status })
+      .eq("id", id)
+      .select()
+      .single();
 
-      if (!error && data) {
-        return dbRowToRecord(data);
-      }
+    if (error || !data) {
+      this.logger.error(`Failed to update campaign status ${id}`, error);
+      throw new NotFoundException(`Campaign ${id} not found`);
     }
 
-    const campaign = this.inMemory.get(id);
-    if (!campaign) throw new NotFoundException(`Campaign ${id} not found`);
-    campaign.status = status;
-    return campaign;
+    return dbRowToRecord(data);
   }
 
   // ─── Approve ─────────────────────────────────────────────────────────
@@ -173,15 +176,16 @@ export class CampaignsService {
     id: string,
     body: { assetIds: string[]; action: "approve" | "reject" },
   ) {
-    const campaign = this.inMemory.get(id);
+    const status = body.action === "approve" ? "publishing" : "failed";
     this.logger.log(
       `${body.action} ${body.assetIds.length} assets for campaign ${id}`,
     );
+    await this.updateStatus(id, status);
     return {
-      campaignId: campaign?.id ?? id,
+      campaignId: id,
       action: body.action,
       assetIds: body.assetIds,
-      status: "processed",
+      status,
     };
   }
 

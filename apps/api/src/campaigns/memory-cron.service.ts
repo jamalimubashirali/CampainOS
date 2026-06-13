@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy, Inject } from "@nestjs/common";
 import { SupabaseService } from "../supabase/supabase.service";
 import { memoryOrchestrator } from "@campaignos/memory";
 
@@ -7,7 +7,7 @@ export class MemoryCronService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MemoryCronService.name);
   private cronInterval: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private readonly supabase: SupabaseService) {}
+  constructor(@Inject(SupabaseService) private readonly supabase: SupabaseService) {}
 
   onModuleInit() {
     this.logger.log("Initializing Memory Cron Service — weekly distillation & pruning active");

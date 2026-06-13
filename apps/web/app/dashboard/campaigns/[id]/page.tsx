@@ -20,6 +20,7 @@ import {
   DollarSign,
   Calendar,
   AlertCircle,
+  Sparkles,
 } from "lucide-react";
 import {
   campaignApi,
@@ -424,6 +425,80 @@ export default function CampaignDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Generated Assets Section ──────────────────────────────── */}
+      {campaign.assets && campaign.assets.length > 0 && (
+        <div className="card-surface p-6 space-y-6">
+          <div className="flex items-center justify-between border-b border-voltage/8 pb-4">
+            <h2 className="text-base font-semibold flex items-center gap-2">
+              <Sparkles className="h-5 w-5 text-voltage animate-pulse" />
+              Generated Brand Assets
+            </h2>
+            <span className="text-xs text-muted-text">
+              {campaign.assets.length} asset{campaign.assets.length !== 1 ? "s" : ""} generated
+            </span>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            {campaign.assets.map((asset) => (
+              <div 
+                key={asset.id} 
+                className="rounded-xl border border-voltage/10 bg-ink-surface/50 overflow-hidden"
+              >
+                <div className="px-4 py-2.5 bg-ink-deep/30 border-b border-voltage/5 flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-text">
+                    {asset.type} asset
+                  </span>
+                  <span className="text-[10px] text-muted-text">
+                    {new Date(asset.createdAt).toLocaleDateString()}
+                  </span>
+                </div>
+                <div className="p-5 text-sm leading-relaxed">
+                  {asset.type === "copy" && (
+                    <div className="space-y-2">
+                      {asset.metadata?.category === "headlines" ? (
+                        <ul className="list-disc pl-4 space-y-1 text-platinum/90">
+                          {asset.contentText?.split("\n").map((headline, i) => (
+                            <li key={i}>{headline}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-platinum/95 whitespace-pre-line">{asset.contentText}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {asset.type === "image" && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-muted-text">Prompt ({asset.metadata?.channel}):</p>
+                      <p className="italic text-platinum/90">"{asset.contentText}"</p>
+                    </div>
+                  )}
+
+                  {asset.type === "email" && (
+                    <div className="space-y-1">
+                      <p className="font-semibold text-platinum/90">{asset.metadata?.subject}</p>
+                      <p className="text-xs text-muted-text">Day {asset.metadata?.day}</p>
+                      <p className="mt-2 text-platinum/85">{asset.metadata?.purpose}</p>
+                    </div>
+                  )}
+
+                  {asset.type === "ad_creative" && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-muted-text">Ad Copy ({asset.metadata?.groupName}):</p>
+                      <p className="text-platinum/95 whitespace-pre-line">{asset.contentText}</p>
+                    </div>
+                  )}
+
+                  {asset.type === "report" && (
+                    <p className="text-platinum/95 whitespace-pre-line">{asset.contentText}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

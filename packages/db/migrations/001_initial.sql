@@ -3,6 +3,8 @@
 -- Run in Supabase SQL Editor
 -- =========================================
 
+-- migrate:up
+
 -- Enable extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -195,4 +197,19 @@ ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
 
 -- Agency isolation policy
 CREATE POLICY "agencies_isolation" ON agencies
-  USING (id = (SELECT agency_id FROM auth.users WHERE id = auth.uid()));
+  USING (id = (coalesce((auth.jwt() -> 'user_metadata' ->> 'agency_id')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)));
+
+
+-- migrate:down
+DROP TABLE IF EXISTS usage_events CASCADE;
+DROP TABLE IF EXISTS knowledge_vault CASCADE;
+DROP TABLE IF EXISTS integrations CASCADE;
+DROP TABLE IF EXISTS assets CASCADE;
+DROP TABLE IF EXISTS memory_procedural CASCADE;
+DROP TABLE IF EXISTS memory_semantic CASCADE;
+DROP TABLE IF EXISTS memory_episodic CASCADE;
+DROP TABLE IF EXISTS campaign_tasks CASCADE;
+DROP TABLE IF EXISTS campaigns CASCADE;
+DROP TABLE IF EXISTS clients CASCADE;
+DROP TABLE IF EXISTS agencies CASCADE;
+

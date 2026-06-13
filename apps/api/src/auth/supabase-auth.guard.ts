@@ -49,6 +49,8 @@ export class SupabaseAuthGuard implements CanActivate {
       throw new UnauthorizedException("No access token provided");
     }
 
+    this.logger.warn(`Received token prefix: "${token.substring(0, 30)}..." (length: ${token.length})`);
+
     try {
       const supabase = this.getSupabase();
       const { data, error } = await supabase.auth.getUser(token);
@@ -91,9 +93,12 @@ export class SupabaseAuthGuard implements CanActivate {
       };
 
       return true;
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof UnauthorizedException) throw error;
-      this.logger.error({ error }, "Auth guard error");
+      this.logger.error("Auth guard error occurred: " + (error?.message || error));
+      if (error?.stack) {
+        this.logger.error(error.stack);
+      }
       throw new UnauthorizedException("Authentication failed");
     }
   }

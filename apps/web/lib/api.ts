@@ -9,6 +9,9 @@ export {
   billingApi,
   clientsApi,
   auditApi,
+  agenciesApi,
+  memoryApi,
+  integrationsApi,
   ApiError,
 } from "./api-client";
 export type {
@@ -20,4 +23,9 @@ export type {
   Client,
   CreateClientPayload,
   AuditEntry,
+  Agency,
+  Asset,
+  MemoryStats,
+  MemoryLog,
+  Integration,
 } from "./api-client";
