@@ -72,7 +72,7 @@ ${knowledgeContext || "No prior knowledge available"}
     _evaluation: AgentEvaluation,
   ): Partial<CampaignStateType> {
     try {
-      return { researchOutput: JSON.parse(result.content) as ResearchOutput };
+      return { researchOutput: this.parseJSON<ResearchOutput>(result.content) };
     } catch {
       return {
         researchOutput: {

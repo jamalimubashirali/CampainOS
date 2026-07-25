@@ -77,7 +77,7 @@ export abstract class BaseAgent {
     if (state.totalTokensUsed > state.tokenBudget * 0.8) {
       if (this.modelTier === "premium") return "standard";
       if (this.modelTier === "standard") return "fast";
-      if (this.modelTier === "fast") return "fallback1";
+      if (this.modelTier === "fast") return "degraded";
     }
     return this.modelTier;
   }
@@ -402,6 +402,18 @@ export abstract class BaseAgent {
   protected abstract buildMessages(
     state: CampaignStateType,
   ): Array<{ role: string; content: string }>;
+
+  protected parseJSON<T>(content: string): T {
+    try {
+      return JSON.parse(content) as T;
+    } catch (err) {
+      const match = content.match(/\{[\s\S]*\}/);
+      if (match) {
+        return JSON.parse(match[0]) as T;
+      }
+      throw err;
+    }
+  }
 
   /** Extract a state patch from the LLM response. */
   protected abstract buildStatePatch(

@@ -1,21 +1,83 @@
-/**
- * Unit tests for CampaignsService — in-memory fallback mode.
- * Tests CRUD operations and tenant isolation without Supabase.
- */
-
+import { Test, TestingModule } from "@nestjs/testing";
 import { NotFoundException } from "@nestjs/common";
-import { CampaignsService } from "../campaigns/campaigns.service";
+import { CampaignsService } from "./campaigns.service";
+import { SupabaseService } from "../supabase/supabase.service";
 
-// Mock SupabaseService with null client (triggers in-memory mode)
-const mockSupabaseService = { client: null };
-
-describe("CampaignsService (in-memory)", () => {
+describe("CampaignsService", () => {
   let service: CampaignsService;
+  let mockSupabase: any;
+
   const agencyA = "agency-aaa-111";
   const agencyB = "agency-bbb-222";
 
-  beforeEach(() => {
-    service = new CampaignsService(mockSupabaseService as never);
+  const mockCampaignRow = {
+    id: "campaign-1",
+    client_id: "client-1",
+    status: "draft",
+    brief: {
+      goal: "Increase signups by 30%",
+      channels: ["linkedin", "email"],
+    },
+    created_at: "2026-06-20T17:28:00.000Z",
+    clients: {
+      agency_id: agencyA,
+    },
+  };
+
+  let returnedClientData: any;
+  let returnedClientError: any;
+  let returnedCampaignData: any;
+  let returnedCampaignError: any;
+  let returnedCampaignListData: any[];
+  let returnedAssetListData: any[];
+
+  beforeEach(async () => {
+    returnedClientData = { id: "client-1", agency_id: agencyA };
+    returnedClientError = null;
+    returnedCampaignData = { ...mockCampaignRow };
+    returnedCampaignError = null;
+    returnedCampaignListData = [{ ...mockCampaignRow }];
+    returnedAssetListData = [];
+
+    mockSupabase = {
+      from: jest.fn().mockImplementation((table: string) => {
+        const chain: any = {
+          select: jest.fn().mockReturnThis(),
+          insert: jest.fn().mockReturnThis(),
+          update: jest.fn().mockReturnThis(),
+          delete: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          order: jest.fn().mockReturnThis(),
+          single: jest.fn().mockImplementation(() => {
+            if (table === "clients") {
+              return Promise.resolve({ data: returnedClientData, error: returnedClientError });
+            } else if (table === "campaigns") {
+              return Promise.resolve({ data: returnedCampaignData, error: returnedCampaignError });
+            }
+            return Promise.resolve({ data: null, error: new Error("Unknown table") });
+          }),
+          then: jest.fn().mockImplementation((resolve) => {
+            if (table === "campaigns") {
+              resolve({ data: returnedCampaignListData, error: returnedCampaignError });
+            } else if (table === "assets") {
+              resolve({ data: returnedAssetListData, error: null });
+            } else {
+              resolve({ data: [], error: null });
+            }
+          }),
+        };
+        return chain;
+      }),
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        CampaignsService,
+        { provide: SupabaseService, useValue: { client: mockSupabase } },
+      ],
+    }).compile();
+
+    service = module.get<CampaignsService>(CampaignsService);
   });
 
   describe("create", () => {
@@ -29,71 +91,72 @@ describe("CampaignsService (in-memory)", () => {
         agencyA,
       );
 
-      expect(result.id).toBeDefined();
+      expect(result.id).toBe("campaign-1");
       expect(result.clientId).toBe("client-1");
       expect(result.agencyId).toBe(agencyA);
       expect(result.status).toBe("draft");
       expect(result.brief).toEqual({
         goal: "Increase signups by 30%",
-        audience: undefined,
-        budget: undefined,
         channels: ["linkedin", "email"],
-        timeline: undefined,
       });
     });
 
-    it("generates unique IDs for each campaign", async () => {
-      const a = await service.create({ clientId: "c1", goal: "Goal A" }, agencyA);
-      const b = await service.create({ clientId: "c2", goal: "Goal B" }, agencyA);
-      expect(a.id).not.toBe(b.id);
+    it("throws NotFoundException if client does not belong to agency", async () => {
+      returnedClientData = null;
+      returnedClientError = new Error("Not found");
+
+      await expect(
+        service.create(
+          { clientId: "client-1", goal: "Increase signups by 30%", channels: ["linkedin"] },
+          agencyA,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it("throws error if database insert fails", async () => {
+      returnedCampaignError = new Error("DB Error");
+      returnedCampaignData = null;
+
+      await expect(
+        service.create(
+          { clientId: "client-1", goal: "Increase signups by 30%", channels: ["linkedin"] },
+          agencyA,
+        ),
+      ).rejects.toThrow("DB Error");
     });
   });
 
   describe("findAll", () => {
-    it("returns only campaigns for the given agency", async () => {
-      await service.create({ clientId: "c1", goal: "Goal A" }, agencyA);
-      await service.create({ clientId: "c2", goal: "Goal B" }, agencyB);
-      await service.create({ clientId: "c3", goal: "Goal C" }, agencyA);
-
-      const agencyACampaigns = await service.findAll(agencyA);
-      const agencyBCampaigns = await service.findAll(agencyB);
-
-      expect(agencyACampaigns).toHaveLength(2);
-      expect(agencyBCampaigns).toHaveLength(1);
-      expect(agencyACampaigns.every((c) => c.agencyId === agencyA)).toBe(true);
-      expect(agencyBCampaigns.every((c) => c.agencyId === agencyB)).toBe(true);
+    it("returns campaigns for the given agency", async () => {
+      const result = await service.findAll(agencyA);
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe("campaign-1");
+      expect(result[0].agencyId).toBe(agencyA);
     });
 
-    it("returns empty array for agency with no campaigns", async () => {
-      const result = await service.findAll("agency-no-campaigns");
-      expect(result).toEqual([]);
+    it("throws error if database select fails", async () => {
+      returnedCampaignError = new Error("DB Error");
+      returnedCampaignListData = [];
+
+      await expect(service.findAll(agencyA)).rejects.toThrow("DB Error");
     });
   });
 
   describe("findOne", () => {
     it("returns campaign by ID within the correct agency", async () => {
-      const created = await service.create(
-        { clientId: "c1", goal: "Goal" },
-        agencyA,
-      );
-      const found = await service.findOne(created.id, agencyA);
-      expect(found.id).toBe(created.id);
+      returnedAssetListData = [{ id: "asset-1", url: "http://test" }];
+      const found = await service.findOne("campaign-1", agencyA);
+      expect(found.id).toBe("campaign-1");
       expect(found.agencyId).toBe(agencyA);
+      expect(found.assets).toBeDefined();
+      expect(found.assets![0].id).toBe("asset-1");
     });
 
-    it("throws NotFoundException for non-existent ID", async () => {
-      await expect(
-        service.findOne("non-existent-id", agencyA),
-      ).rejects.toThrow(NotFoundException);
-    });
+    it("throws NotFoundException when campaign belongs to different agency or does not exist", async () => {
+      returnedCampaignData = null;
+      returnedCampaignError = new Error("Not found");
 
-    it("throws NotFoundException when campaign belongs to different agency", async () => {
-      const created = await service.create(
-        { clientId: "c1", goal: "Goal" },
-        agencyA,
-      );
-      // Try to access from a different agency — should be denied
-      await expect(service.findOne(created.id, agencyB)).rejects.toThrow(
+      await expect(service.findOne("campaign-1", agencyB)).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -101,15 +164,15 @@ describe("CampaignsService (in-memory)", () => {
 
   describe("updateStatus", () => {
     it("updates campaign status", async () => {
-      const created = await service.create(
-        { clientId: "c1", goal: "Goal" },
-        agencyA,
-      );
-      const updated = await service.updateStatus(created.id, "running");
+      returnedCampaignData.status = "running";
+      const updated = await service.updateStatus("campaign-1", "running");
       expect(updated.status).toBe("running");
     });
 
-    it("throws for non-existent campaign", async () => {
+    it("throws NotFoundException for non-existent campaign", async () => {
+      returnedCampaignData = null;
+      returnedCampaignError = new Error("Not found");
+
       await expect(
         service.updateStatus("non-existent", "running"),
       ).rejects.toThrow(NotFoundException);
@@ -118,11 +181,8 @@ describe("CampaignsService (in-memory)", () => {
 
   describe("publish", () => {
     it("sets status to publishing", async () => {
-      const created = await service.create(
-        { clientId: "c1", goal: "Goal" },
-        agencyA,
-      );
-      const result = await service.publish(created.id);
+      returnedCampaignData.status = "publishing";
+      const result = await service.publish("campaign-1");
       expect(result.status).toBe("publishing");
     });
   });

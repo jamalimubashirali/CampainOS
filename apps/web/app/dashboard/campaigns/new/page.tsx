@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   FileText,
@@ -15,6 +15,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { campaignsApi } from "@/lib/api";
+import { clientsApi, type Client } from "@/lib/api-client";
 
 const STEPS = [
   { id: 1, label: "Brief", icon: FileText },
@@ -39,6 +40,8 @@ export default function NewCampaignPage() {
   const router = useRouter();
   const [step, setStep] = useState(1);
   const [campaignId, setCampaignId] = useState<string | null>(null);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [brief, setBrief] = useState({
     goal: "",
     audience: "",
@@ -48,6 +51,18 @@ export default function NewCampaignPage() {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Fetch clients on mount
+  useEffect(() => {
+    clientsApi.list().then((list) => {
+      setClients(list);
+      if (list.length > 0) {
+        setSelectedClientId(list[0].id);
+      }
+    }).catch(() => {
+      // Clients fetch failed — user will see the error at submit time
+    });
+  }, []);
 
   const toggleChannel = (ch: string) => {
     setBrief((prev) => ({
@@ -59,11 +74,15 @@ export default function NewCampaignPage() {
   };
 
   const handleSubmitBrief = async () => {
+    if (!selectedClientId) {
+      setError("No client found. Please create a client first.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const campaign = await campaignsApi.create({
-        clientId: "default-client", // TODO: let user select a client
+        clientId: selectedClientId,
         goal: brief.goal,
         audience: brief.audience,
         budget: parseFloat(brief.budget) || 0,
@@ -153,6 +172,28 @@ export default function NewCampaignPage() {
                 Tell us about your campaign. The more context, the better the AI
                 strategy.
               </p>
+            </div>
+
+            {/* Client Selector */}
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-muted-text">
+                Client *
+              </label>
+              {clients.length === 0 ? (
+                <p className="text-xs text-muted-text">Loading clients…</p>
+              ) : (
+                <select
+                  value={selectedClientId}
+                  onChange={(e) => setSelectedClientId(e.target.value)}
+                  className="flex h-10 w-full rounded-lg border border-voltage/15 bg-ink-surface px-4 text-sm text-platinum focus:outline-none focus:ring-2 focus:ring-voltage/40 transition-all"
+                >
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             {/* Goal */}

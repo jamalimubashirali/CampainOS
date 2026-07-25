@@ -83,7 +83,7 @@ Return raw JSON only, no markdown.`,
     _evaluation: AgentEvaluation,
   ): Partial<CampaignStateType> {
     try {
-      const parsed = JSON.parse(result.content) as CopyOutput;
+      const parsed = this.parseJSON<CopyOutput>(result.content);
       return { copyOutput: parsed };
     } catch {
       return {
@@ -106,7 +106,7 @@ Return raw JSON only, no markdown.`,
     let score = 1.0;
 
     try {
-      const parsed = JSON.parse(result.content) as CopyOutput;
+      const parsed = this.parseJSON<CopyOutput>(result.content);
 
       if (parsed.headlines.length < 3) {
         issues.push("Need at least 3 headline variants");

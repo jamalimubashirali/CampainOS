@@ -1,6 +1,5 @@
 import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import type { CampaignStatus } from "@campaignos/shared";
-import type { Campaign as DbCampaign } from "@campaignos/db";
 import { SupabaseService } from "../supabase/supabase.service";
 import { CreateCampaignDto } from "./dto/create-campaign.dto";
 
@@ -15,11 +14,11 @@ export interface CampaignRecord {
   assets?: any[];
 }
 
-function dbRowToRecord(row: DbCampaign): CampaignRecord {
+function dbRowToRecord(row: any): CampaignRecord {
   return {
     id: row.id,
     clientId: row.client_id,
-    agencyId: row.agency_id,
+    agencyId: row.agency_id || row.clients?.agency_id || row.client?.agency_id || "",
     status: row.status as CampaignStatus,
     brief: row.brief,
     createdAt: row.created_at,
@@ -48,6 +47,19 @@ export class CampaignsService {
   // ─── Create ──────────────────────────────────────────────────────────
 
   async create(dto: CreateCampaignDto, agencyId: string): Promise<CampaignRecord> {
+    // Verify client belongs to this agency
+    const { data: client, error: clientError } = await (this.db as any)
+      .from("clients")
+      .select("id")
+      .eq("id", dto.clientId)
+      .eq("agency_id", agencyId)
+      .single();
+
+    if (clientError || !client) {
+      this.logger.error(`Client ${dto.clientId} not found or does not belong to agency ${agencyId}`);
+      throw new NotFoundException(`Client ${dto.clientId} not found or unauthorized`);
+    }
+
     const brief = {
       goal: dto.goal,
       audience: dto.audience,
@@ -61,7 +73,6 @@ export class CampaignsService {
       .from("campaigns")
       .insert({
         client_id: dto.clientId,
-        agency_id: agencyId,
         status: "draft",
         brief,
         strategy_snapshot: null,
@@ -69,7 +80,7 @@ export class CampaignsService {
         total_cost_usd: 0,
         completed_at: null,
       })
-      .select()
+      .select("*, clients(agency_id)")
       .single();
 
     if (error) {
@@ -87,8 +98,8 @@ export class CampaignsService {
   async findAll(agencyId: string): Promise<CampaignRecord[]> {
     const { data, error } = await (this.db as any)
       .from("campaigns")
-      .select("*")
-      .eq("agency_id", agencyId)
+      .select("*, clients!inner(agency_id)")
+      .eq("clients.agency_id", agencyId)
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -104,9 +115,9 @@ export class CampaignsService {
   async findOne(id: string, agencyId: string): Promise<CampaignRecord> {
     const { data, error } = await (this.db as any)
       .from("campaigns")
-      .select("*")
+      .select("*, clients!inner(agency_id)")
       .eq("id", id)
-      .eq("agency_id", agencyId)
+      .eq("clients.agency_id", agencyId)
       .single();
 
     if (error || !data) {
@@ -129,7 +140,7 @@ export class CampaignsService {
   async findOnePublic(id: string): Promise<CampaignRecord> {
     const { data, error } = await (this.db as any)
       .from("campaigns")
-      .select("*")
+      .select("*, clients(agency_id)")
       .eq("id", id)
       .single();
 
@@ -159,7 +170,7 @@ export class CampaignsService {
       .from("campaigns")
       .update({ status })
       .eq("id", id)
-      .select()
+      .select("*, clients(agency_id)")
       .single();
 
     if (error || !data) {

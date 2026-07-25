@@ -80,6 +80,7 @@ export default function IntegrationsPage() {
   const [customAccessToken, setCustomAccessToken] = useState("");
   const [customRefreshToken, setCustomRefreshToken] = useState("");
   const [connecting, setConnecting] = useState(false);
+  const [activeDisconnectPlatform, setActiveDisconnectPlatform] = useState<PlatformInfo | null>(null);
 
   // Toast / feedback notification state
   const [toastMessage, setToastMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
@@ -175,12 +176,15 @@ export default function IntegrationsPage() {
     }
   };
 
-  const handleDisconnect = async (platformKey: string, platformName: string) => {
-    if (!selectedClientId) return;
+  const handleDisconnect = (platform: PlatformInfo) => {
+    setActiveDisconnectPlatform(platform);
+  };
 
-    if (!confirm(`Are you sure you want to disconnect ${platformName}? This will delete all credentials from CampaignOS.`)) {
-      return;
-    }
+  const handleDisconnectConfirm = async () => {
+    if (!activeDisconnectPlatform || !selectedClientId) return;
+
+    const platformKey = activeDisconnectPlatform.key;
+    const platformName = activeDisconnectPlatform.name;
 
     try {
       await integrationsApi.disconnect(selectedClientId, platformKey);
@@ -188,6 +192,7 @@ export default function IntegrationsPage() {
       const data = await integrationsApi.list(selectedClientId);
       setIntegrations(data);
       showToast(`Disconnected ${platformName} successfully.`, "info");
+      setActiveDisconnectPlatform(null);
     } catch (err: any) {
       console.error("Failed to disconnect integration", err);
       showToast(`Failed to disconnect ${platformName}.`, "error");
@@ -349,7 +354,7 @@ export default function IntegrationsPage() {
                 <div className="mt-5">
                   {isConnected ? (
                     <button
-                      onClick={() => handleDisconnect(platform.key, platform.name)}
+                      onClick={() => handleDisconnect(platform)}
                       className="w-full rounded-lg border border-alert/20 bg-alert/5 hover:bg-alert/15 px-4 py-2 text-xs font-semibold text-alert transition-all"
                     >
                       Disconnect Platform
@@ -475,6 +480,66 @@ export default function IntegrationsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ── Disconnection Confirmation Modal ────────────────────── */}
+      {activeDisconnectPlatform && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-deep/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="card-surface max-w-sm w-full mx-4 overflow-hidden border border-alert/20 shadow-2xl shadow-alert/5 relative flex flex-col">
+            
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-voltage/8 px-5 py-4 bg-ink-deep">
+              <div className="flex items-center gap-3">
+                <span className="text-2xl">{activeDisconnectPlatform.icon}</span>
+                <div>
+                  <h2 className="text-sm font-semibold text-platinum">
+                    Disconnect {activeDisconnectPlatform.name}
+                  </h2>
+                  <p className="text-[10px] text-muted-text">
+                    Remove platform credentials
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveDisconnectPlatform(null)}
+                className="text-muted-text hover:text-platinum transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 space-y-4">
+              <div className="rounded-lg bg-alert/5 border border-alert/10 p-3 space-y-1.5 flex items-start gap-3">
+                <AlertCircle className="h-5 w-5 text-alert shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <h4 className="text-xs font-bold text-alert">
+                    Warning
+                  </h4>
+                  <p className="text-[11px] text-muted-text leading-relaxed">
+                    Are you sure you want to disconnect <span className="text-platinum font-semibold">{activeDisconnectPlatform.name}</span>? This will permanently delete all stored credentials and API tokens from CampaignOS.
+                  </p>
+                </div>
+              </div>
+
+              {/* Submit Buttons */}
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-voltage/8">
+                <button
+                  type="button"
+                  onClick={() => setActiveDisconnectPlatform(null)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-muted-text hover:text-platinum transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDisconnectConfirm}
+                  className="bg-alert hover:bg-alert/90 text-white rounded-lg px-5 py-2 text-xs font-semibold transition-all flex items-center gap-1.5"
+                >
+                  Confirm Disconnect
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

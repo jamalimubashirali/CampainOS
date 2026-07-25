@@ -11,32 +11,45 @@
 import { logger } from "@campaignos/shared";
 
 // ── Model Tiers ───────────────────────────────────────────────────────
+// Uses OpenRouter's auto-routing (`openrouter/auto`) as the ultimate
+// fallback — it picks the best available free model automatically.
 export const MODEL_TIERS = {
   premium: {
-    primary: "google/gemini-2.0-flash-exp:free",
-    fallback: "meta-llama/llama-3.3-70b-instruct:free",
+    models: [
+      "qwen/qwen3-235b-a22b:free",
+      "qwen/qwen3-30b-a3b:free",
+      "openrouter/auto",
+    ],
   },
   standard: {
-    primary: "google/gemini-2.0-flash-exp:free",
-    fallback: "meta-llama/llama-3.3-70b-instruct:free",
+    models: [
+      "qwen/qwen3-30b-a3b:free",
+      "qwen/qwen3-14b:free",
+      "openrouter/auto",
+    ],
   },
   fast: {
-    primary: "meta-llama/llama-3.3-70b-instruct:free",
-    fallback: "mistralai/mistral-small-3.1-24b-instruct:free",
-  },
-  fallback1: {
-    primary: "mistralai/mistral-small-3.1-24b-instruct:free",
-    fallback: "qwen/qwen3-14b:free",
-  },
-  fallback2: {
-    primary: "qwen/qwen3-14b:free",
-    fallback: "qwen/qwen3-14b:free",
+    models: [
+      "qwen/qwen3-14b:free",
+      "qwen/qwen3-4b:free",
+      "openrouter/auto",
+    ],
   },
   degraded: {
-    primary: "qwen/qwen3-14b:free",
-    fallback: "qwen/qwen3-14b:free",
+    models: [
+      "openrouter/auto",
+    ],
   },
 } as const;
+
+// Tier cascade order: if a tier is fully exhausted, try the next one
+const TIER_CASCADE: Record<string, ModelTier | null> = {
+  premium: "standard",
+  standard: "fast",
+  fast: "degraded",
+  degraded: null, // terminal
+};
+
 
 export type ModelTier = keyof typeof MODEL_TIERS;
 
@@ -92,7 +105,7 @@ export class CircuitBreaker {
     private readonly model: string,
     private readonly config: CircuitBreakerConfig = {
       failureThreshold: 3,
-      resetTimeoutMs: 60_000,
+      resetTimeoutMs: 15_000,  // Recover quickly (15s instead of 60s)
       windowMs: 30_000,
     },
   ) {}
@@ -260,6 +273,7 @@ async function callLiteLLM(
   let content = "";
   let ttftCleared = false;
   let tokensUsed = 0;
+  let buffer = "";
 
   try {
     while (true) {
@@ -270,15 +284,34 @@ async function callLiteLLM(
         ttftCleared = true;
       }
 
-      if (done) break;
+      if (done) {
+        const remaining = buffer.trim();
+        if (remaining && remaining.startsWith("data: ") && remaining !== "data: [DONE]") {
+          try {
+            const data = JSON.parse(remaining.slice(6));
+            if (data.choices?.[0]?.delta?.content) {
+              content += data.choices[0].delta.content;
+            }
+            if (data.usage?.total_tokens) {
+              tokensUsed = data.usage.total_tokens;
+            }
+          } catch (e) {
+            // Ignore incomplete chunks
+          }
+        }
+        break;
+      }
 
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split("\\n").filter((line) => line.trim() !== "");
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        if (line.startsWith("data: ") && line !== "data: [DONE]") {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith("data: ") && trimmed !== "data: [DONE]") {
           try {
-            const data = JSON.parse(line.slice(6));
+            const data = JSON.parse(trimmed.slice(6));
             if (data.choices?.[0]?.delta?.content) {
               content += data.choices[0].delta.content;
             }
@@ -324,22 +357,17 @@ export async function routeLLMCall(
 
   const tier = options.tier ?? "standard";
   const tierConfig = MODEL_TIERS[tier];
-  const models = [tierConfig.primary, tierConfig.fallback];
+  const models = [...tierConfig.models];
 
-  let explicitFailoverError: RateLimitError | TTFTTimeoutError | Error | null =
-    null;
-  let forceFallback1 = false;
+  // De-duplicate models (e.g. openrouter/auto may appear across tiers)
+  const seen = new Set<string>();
+  const uniqueModels = models.filter((m) => {
+    if (seen.has(m)) return false;
+    seen.add(m);
+    return true;
+  });
 
-  for (const model of models) {
-    // If a previous model had a 429/timeout, we instantly jump to fallback1 bypassing the current tier if we haven't already.
-    if (forceFallback1) {
-      logger.warn(
-        { originalTier: tier, fallbackTo: "fallback1" },
-        "Bypassing standard circuit logic due to 429/TTFT — routing to fallback1",
-      );
-      return routeLLMCall({ ...options, tier: "fallback1" });
-    }
-
+  for (const model of uniqueModels) {
     const breaker = getCircuitBreaker(model);
 
     if (!breaker.canRequest()) {
@@ -363,46 +391,29 @@ export async function routeLLMCall(
 
       return response;
     } catch (error) {
-      if (
-        error instanceof RateLimitError ||
-        error instanceof TTFTTimeoutError ||
-        (error instanceof Error && error.message.includes("503"))
-      ) {
-        // Immediate priority routing flag
-        forceFallback1 = true;
-        explicitFailoverError = error as Error;
-        breaker.recordFailure(); // Technically we record it, but we immediately jump ship
-        continue;
-      }
-
-      // Standard failure handling
       breaker.recordFailure();
+      const errMsg = error instanceof Error ? error.message : String(error);
       logger.error(
-        { model, tier, error: error instanceof Error ? error.message : error },
-        "LLM call failed, trying fallback",
+        { model, tier, error: errMsg },
+        "LLM call failed, trying next model",
       );
     }
   }
 
-  if (
-    forceFallback1 &&
-    tier !== "fallback1" &&
-    tier !== "fallback2" &&
-    tier !== "degraded"
-  ) {
-    // Escaped the loop via forceFallback1 but somehow models exhausted
-    return routeLLMCall({ ...options, tier: "fallback1" });
-  }
-
-  // If we exhaust fallback2 or degraded, we are totally downed.
-  if (tier === "fallback2" || tier === "degraded") {
-    throw new AllProvidersDownError(
-      `All LLM providers completely exhausted. Last error: ${explicitFailoverError?.message || "Circuit breaks"}`,
+  // All models in this tier exhausted — cascade to the next tier
+  const nextTier = TIER_CASCADE[tier];
+  if (nextTier) {
+    logger.warn(
+      { exhaustedTier: tier, cascadeTo: nextTier },
+      "Tier exhausted, cascading to next tier",
     );
+    return routeLLMCall({ ...options, tier: nextTier });
   }
 
-  throw new Error(
-    `All models exhausted for tier "${tier}". Circuit breakers: ${models.map((m) => `${m}=${getCircuitBreaker(m).getState()}`).join(", ")}`,
+  // Terminal tier — all providers are down
+  throw new AllProvidersDownError(
+    `All models exhausted across all tiers (started at "${options.tier ?? "standard"}"). ` +
+    `Circuit breakers: ${uniqueModels.map((m) => `${m}=${getCircuitBreaker(m).getState()}`).join(", ")}`,
   );
 }
 

@@ -78,6 +78,25 @@ export class SupabaseAuthGuard implements CanActivate {
           });
           this.logger.log(`Created missing agency record for ID ${agencyId}`);
         }
+
+        // Ensure the agency has at least one client (for campaign creation)
+        const { data: existingClients } = await supabase
+          .from("clients")
+          .select("id")
+          .eq("agency_id", agencyId)
+          .limit(1);
+
+        if (!existingClients || existingClients.length === 0) {
+          const { data: newClient, error: clientError } = await supabase.from("clients").insert({
+            agency_id: agencyId,
+            name: "Default Client",
+          }).select("id").single();
+          if (clientError) {
+            this.logger.warn(`Failed to create default client: ${clientError.message}`);
+          } else {
+            this.logger.log(`Created default client ${newClient.id} for agency ${agencyId}`);
+          }
+        }
       } catch (agencyDbError) {
         this.logger.error("Failed to verify/create agency record", agencyDbError);
       }

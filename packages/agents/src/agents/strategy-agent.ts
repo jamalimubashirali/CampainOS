@@ -99,7 +99,7 @@ Return your strategy as a single JSON object. Do NOT include markdown formatting
     _evaluation: AgentEvaluation,
   ): Partial<CampaignStateType> {
     try {
-      const parsed = JSON.parse(result.content) as StrategyOutput;
+      const parsed = this.parseJSON<StrategyOutput>(result.content);
       return {
         strategyOutput: parsed,
         campaignStatus: "running",
@@ -128,7 +128,7 @@ Return your strategy as a single JSON object. Do NOT include markdown formatting
     let score = 1.0;
 
     try {
-      const parsed = JSON.parse(result.content) as StrategyOutput;
+      const parsed = this.parseJSON<StrategyOutput>(result.content);
 
       const channelSum = parsed.channelMix.reduce(
         (sum, c) => sum + c.percentage,
